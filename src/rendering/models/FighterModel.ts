@@ -10,6 +10,8 @@ export interface ModelFrame {
   /** Current engine action and the clip-relevant ids, used by .glb models. */
   action: ActionId;
   actionSerial: number;
+  moveId: string | null;
+  /** Animation named in moveTuning.ts; a thrown fighter gets '<anim>_victim'. */
   animId: string | null;
   /** Seconds since the action began. */
   actionTime: number;

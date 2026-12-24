@@ -32,7 +32,8 @@ export class GltfFighter implements FighterModel {
   private readonly mixer: THREE.AnimationMixer;
   private readonly clips: Map<string, THREE.AnimationClip>;
   private readonly bones = new Map<BoneName, THREE.Object3D>();
-  private readonly materials: THREE.MeshStandardMaterial[] = [];
+  private readonly materials: { material: THREE.MeshStandardMaterial; emissive: THREE.Color; intensity: number }[] = [];
+  private readonly geometries = new Set<THREE.BufferGeometry>();
   private playing: { key: string; action: THREE.AnimationAction } | null = null;
 
   constructor(gltf: GLTF, heightMeters: number) {
@@ -43,8 +44,9 @@ export class GltfFighter implements FighterModel {
       if (!(node instanceof THREE.Mesh)) return;
       node.castShadow = node.receiveShadow = true;
       node.frustumCulled = false;
+      this.geometries.add(node.geometry);
       for (const material of Array.isArray(node.material) ? node.material : [node.material]) {
-        if (material instanceof THREE.MeshStandardMaterial) this.materials.push(material);
+        if (material instanceof THREE.MeshStandardMaterial) this.materials.push({ material, emissive: material.emissive.clone(), intensity: material.emissiveIntensity });
       }
     });
     for (const [bone, aliases] of Object.entries(BONE_ALIASES) as [BoneName, string[]][]) {
@@ -56,8 +58,8 @@ export class GltfFighter implements FighterModel {
     this.clips = new Map(gltf.animations.map((clip) => [clip.name, clip]));
   }
 
-  update({ action, actionSerial, animId, actionTime }: ModelFrame): void {
-    const name = pickClip([...this.clips.keys()], [animId, action]);
+  update({ action, actionSerial, moveId, animId, actionTime, deltaSeconds }: ModelFrame): void {
+    const name = pickClip([...this.clips.keys()], [moveId, animId, action]);
     const clip = name ? this.clips.get(name) : undefined;
     if (!clip) return;
     const key = LOOPING.has(action) ? clip.name : `${clip.name}:${actionSerial}`;
@@ -65,6 +67,8 @@ export class GltfFighter implements FighterModel {
       const next = this.mixer.clipAction(clip);
       next.reset().setLoop(LOOPING.has(action) ? THREE.LoopRepeat : THREE.LoopOnce, Infinity);
       next.clampWhenFinished = true;
+      // The clip position is set by hand below; the mixer only advances crossfades.
+      next.timeScale = 0;
       if (this.playing && this.playing.action !== next) next.crossFadeFrom(this.playing.action, CROSSFADE_SECONDS, false);
       next.play();
       this.playing = { key, action: next };
@@ -72,7 +76,7 @@ export class GltfFighter implements FighterModel {
     // Driven by engine time so clips freeze during hitstop and stay frame-accurate.
     const time = LOOPING.has(action) ? actionTime % clip.duration : Math.min(actionTime, clip.duration);
     this.playing.action.time = time;
-    this.mixer.update(0);
+    this.mixer.update(deltaSeconds);
     this.object.updateMatrixWorld(true);
   }
 
@@ -82,9 +86,10 @@ export class GltfFighter implements FighterModel {
   }
 
   setFlash(color: THREE.ColorRepresentation, amount: number): void {
-    for (const material of this.materials) {
-      material.emissive.set(color);
-      material.emissiveIntensity = amount;
+    for (const { material, emissive, intensity } of this.materials) {
+      if (amount > 0) material.emissive.set(color);
+      else material.emissive.copy(emissive);
+      material.emissiveIntensity = amount > 0 ? amount : intensity;
     }
   }
 
@@ -92,6 +97,10 @@ export class GltfFighter implements FighterModel {
 
   dispose(): void {
     this.mixer.stopAllAction();
-    for (const material of this.materials) material.dispose();
+    for (const geometry of this.geometries) geometry.dispose();
+    for (const { material } of this.materials) {
+      for (const value of Object.values(material)) if (value instanceof THREE.Texture) value.dispose();
+      material.dispose();
+    }
   }
 }

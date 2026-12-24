@@ -1,0 +1,763 @@
+{
+  "system": {
+    "fps": 60,
+    "baseHp": 240,
+    "trianglePriority": "STRIKE > THROW > HOLD > STRIKE",
+    "counterHitMultiplier": 1.25,
+    "hiCounterMultiplier": 1.5,
+    "holdWindowFrames": [
+      1,
+      18
+    ],
+    "holdWhiffRecoveryFrames": 18,
+    "tagIn": {
+      "input": "H+P+K",
+      "startup": 14,
+      "onBlock": -6
+    }
+  },
+  "characters": [
+    {
+      "id": "ao_kannazuki",
+      "name": "神無月 蒼",
+      "nameEn": "Ao Kannazuki",
+      "image": "images/ao_kannazuki_final.png",
+      "profile": {
+        "nationality": "Japan (Kyoto)",
+        "age": 21,
+        "heightCm": 162,
+        "weightKg": 49,
+        "bloodType": "A",
+        "birthday": "11-03",
+        "style": "月影流古武術・忍術",
+        "archetype": "Speed / Hold Specialist"
+      },
+      "stats": {
+        "moveSpeedMps": 4.8,
+        "sideStepEvadeFrames": [
+          4,
+          16
+        ],
+        "throwDamageTier": "LOW",
+        "holdDamageTier": "HIGH"
+      },
+      "strikes": [
+        {
+          "id": "AO_P",
+          "name": "疾風手刀",
+          "input": "P",
+          "hitLevels": [
+            "HIGH"
+          ],
+          "frames": {
+            "startup": 9,
+            "active": 2,
+            "recovery": 11
+          },
+          "damage": [
+            10
+          ],
+          "onBlock": 1,
+          "onHit": 5,
+          "notes": "最速牽制技，可取消接續連段"
+        },
+        {
+          "id": "AO_PP",
+          "name": "雙月連掌",
+          "input": "P, P",
+          "hitLevels": [
+            "HIGH",
+            "HIGH"
+          ],
+          "frames": {
+            "startup": 9,
+            "active": 2,
+            "recovery": 13
+          },
+          "damage": [
+            10,
+            12
+          ],
+          "onBlock": -3,
+          "onHit": 3,
+          "notes": "中途可派生 K 或 2K"
+        },
+        {
+          "id": "AO_PPP",
+          "name": "三連・冰霜刺",
+          "input": "P, P, P",
+          "hitLevels": [
+            "HIGH",
+            "HIGH",
+            "MID"
+          ],
+          "frames": {
+            "startup": 11,
+            "active": 3,
+            "recovery": 19
+          },
+          "damage": [
+            10,
+            12,
+            18
+          ],
+          "onBlock": -7,
+          "hitReaction": "LOW_LAUNCH",
+          "notes": "命中微浮空，可接空中追擊"
+        },
+        {
+          "id": "AO_6P",
+          "name": "月影滑步掌",
+          "input": "6P",
+          "hitLevels": [
+            "MID"
+          ],
+          "frames": {
+            "startup": 12,
+            "active": 3,
+            "recovery": 16
+          },
+          "damage": [
+            16
+          ],
+          "onBlock": -4,
+          "onHit": 6,
+          "hitReaction": "CRITICAL_STUN",
+          "notes": "暈眩，逼迫對手猜拳"
+        },
+        {
+          "id": "AO_PPK",
+          "name": "迴旋裂空踢",
+          "input": "P, P, K",
+          "hitLevels": [
+            "HIGH",
+            "HIGH",
+            "HIGH"
+          ],
+          "frames": {
+            "startup": 12,
+            "active": 3,
+            "recovery": 21
+          },
+          "damage": [
+            10,
+            12,
+            24
+          ],
+          "onBlock": -8,
+          "hitReaction": "WALL_SPLAT",
+          "notes": "命中觸發牆壁反彈"
+        },
+        {
+          "id": "AO_KKK",
+          "name": "霜月連環踢",
+          "input": "K, K, K",
+          "hitLevels": [
+            "HIGH",
+            "MID",
+            "LOW"
+          ],
+          "frames": {
+            "startup": 11,
+            "active": 3,
+            "recovery": 22
+          },
+          "damage": [
+            16,
+            18,
+            15
+          ],
+          "onBlock": -10,
+          "hitReaction": "KNOCKDOWN",
+          "notes": "高低段混雜，末段騙防"
+        },
+        {
+          "id": "AO_2K",
+          "name": "掃堂冰裂",
+          "input": "2K",
+          "hitLevels": [
+            "LOW"
+          ],
+          "frames": {
+            "startup": 14,
+            "active": 3,
+            "recovery": 20
+          },
+          "damage": [
+            14
+          ],
+          "onBlock": -11,
+          "onHit": 2,
+          "properties": [
+            "LOW_CRUSH"
+          ],
+          "notes": "低姿態躲上段"
+        },
+        {
+          "id": "AO_6K",
+          "name": "新月突刺膝",
+          "input": "6K",
+          "hitLevels": [
+            "MID"
+          ],
+          "frames": {
+            "startup": 13,
+            "active": 3,
+            "recovery": 18
+          },
+          "damage": [
+            20
+          ],
+          "onBlock": -6,
+          "hitReaction": "CRITICAL_STUN",
+          "advanceMeters": 1.4,
+          "notes": "中距離搶攻"
+        },
+        {
+          "id": "AO_9K",
+          "name": "孤鴻落（飛踢）",
+          "input": "9K / 66K",
+          "hitLevels": [
+            "MID"
+          ],
+          "frames": {
+            "startup": 16,
+            "active": 5,
+            "recovery": 24
+          },
+          "damage": [
+            28
+          ],
+          "onBlock": -9,
+          "hitReaction": "KNOCKBACK",
+          "properties": [
+            "AIRBORNE_LOW_CRUSH"
+          ],
+          "notes": "跳躍屬性，撞牆可彈回"
+        },
+        {
+          "id": "AO_4PK",
+          "name": "幻影折返掌",
+          "input": "4P+K",
+          "hitLevels": [
+            "MID"
+          ],
+          "frames": {
+            "startup": 18,
+            "active": 3,
+            "recovery": 20
+          },
+          "damage": [
+            26
+          ],
+          "onBlock": 2,
+          "hitReaction": "CRITICAL_STUN",
+          "properties": [
+            "GUARD_BREAK"
+          ],
+          "notes": "破防，出招帶後撤"
+        },
+        {
+          "id": "AO_3K",
+          "name": "殘月昇龍踢",
+          "input": "3K",
+          "hitLevels": [
+            "MID"
+          ],
+          "frames": {
+            "startup": 15,
+            "active": 3,
+            "recovery": 24
+          },
+          "damage": [
+            22
+          ],
+          "onBlock": -11,
+          "hitReaction": "HIGH_LAUNCH",
+          "notes": "主力浮空技"
+        },
+        {
+          "id": "AO_BT_P",
+          "name": "背向閃電肘",
+          "input": "BT P",
+          "hitLevels": [
+            "HIGH"
+          ],
+          "frames": {
+            "startup": 10,
+            "active": 2,
+            "recovery": 14
+          },
+          "damage": [
+            14
+          ],
+          "onBlock": -2,
+          "onHit": 6,
+          "notes": "轉身反擊快招"
+        }
+      ],
+      "throwsAndHolds": [
+        {
+          "id": "AO_T",
+          "name": "影縛摔",
+          "input": "T",
+          "type": "HIGH_THROW",
+          "frames": {
+            "startup": 5,
+            "active": 2,
+            "recovery": 24
+          },
+          "damage": 34,
+          "notes": "基礎投技"
+        },
+        {
+          "id": "AO_6T",
+          "name": "月輪過肩摔",
+          "input": "6T",
+          "type": "HIGH_THROW",
+          "frames": {
+            "startup": 7,
+            "active": 2,
+            "recovery": 26
+          },
+          "damage": 40,
+          "notes": "強制甩向後方牆壁/懸崖"
+        },
+        {
+          "id": "AO_2T",
+          "name": "絞頸墜地",
+          "input": "2T",
+          "type": "LOW_THROW",
+          "frames": {
+            "startup": 6,
+            "active": 2,
+            "recovery": 25
+          },
+          "damage": 38,
+          "notes": "抓蹲防"
+        },
+        {
+          "id": "AO_7H",
+          "name": "鏡影轉身（上）",
+          "input": "7H",
+          "type": "HOLD_HIGH",
+          "activeWindow": [
+            1,
+            18
+          ],
+          "damage": 32,
+          "notes": "換邊＋拉開距離"
+        },
+        {
+          "id": "AO_4H",
+          "name": "鏡影轉身（中拳）",
+          "input": "4H",
+          "type": "HOLD_MID_P",
+          "activeWindow": [
+            1,
+            18
+          ],
+          "damage": 36,
+          "notes": "額外造成 +12F 倒地追擊"
+        },
+        {
+          "id": "AO_6H",
+          "name": "鏡影轉身（中踢）",
+          "input": "6H",
+          "type": "HOLD_MID_K",
+          "activeWindow": [
+            1,
+            18
+          ],
+          "damage": 38,
+          "notes": "反制踢擊扔向危險區域"
+        },
+        {
+          "id": "AO_1H",
+          "name": "冰蓮鎖足（下）",
+          "input": "1H",
+          "type": "HOLD_LOW",
+          "activeWindow": [
+            1,
+            18
+          ],
+          "damage": 30,
+          "notes": "專克低段掃腿，強制倒地"
+        }
+      ]
+    },
+    {
+      "id": "scarlett_walker",
+      "name": "史嘉蕾・沃克",
+      "nameEn": "Scarlett Walker",
+      "image": "images/scarlett_walker_final.png",
+      "profile": {
+        "nationality": "USA (Los Angeles)",
+        "age": 24,
+        "heightCm": 173,
+        "weightKg": 61,
+        "bloodType": "B",
+        "birthday": "08-14",
+        "style": "Kickboxing & Pro-Wrestling",
+        "archetype": "Power / Grappler"
+      },
+      "stats": {
+        "moveSpeedMps": 4.2,
+        "sideStepEvadeFrames": [
+          5,
+          14
+        ],
+        "throwDamageTier": "VERY_HIGH",
+        "holdDamageTier": "MEDIUM"
+      },
+      "strikes": [
+        {
+          "id": "SC_P",
+          "name": "快速刺拳",
+          "input": "P",
+          "hitLevels": [
+            "HIGH"
+          ],
+          "frames": {
+            "startup": 10,
+            "active": 2,
+            "recovery": 12
+          },
+          "damage": [
+            12
+          ],
+          "onBlock": 0,
+          "onHit": 4,
+          "notes": "單發傷害高"
+        },
+        {
+          "id": "SC_PP",
+          "name": "赤焰直拳連擊",
+          "input": "P, P",
+          "hitLevels": [
+            "HIGH",
+            "MID"
+          ],
+          "frames": {
+            "startup": 10,
+            "active": 2,
+            "recovery": 15
+          },
+          "damage": [
+            12,
+            18
+          ],
+          "onBlock": -5,
+          "onHit": 4,
+          "notes": "第二段中段壓制蹲防"
+        },
+        {
+          "id": "SC_PP6P",
+          "name": "轟雷重鉤拳",
+          "input": "P, P, 6P",
+          "hitLevels": [
+            "HIGH",
+            "MID",
+            "MID"
+          ],
+          "frames": {
+            "startup": 14,
+            "active": 3,
+            "recovery": 22
+          },
+          "damage": [
+            12,
+            18,
+            28
+          ],
+          "onBlock": -8,
+          "hitReaction": "WALL_BOUNCE",
+          "notes": "命中觸發牆壁大反彈"
+        },
+        {
+          "id": "SC_P2K",
+          "name": "旋風低掃",
+          "input": "P, 2K",
+          "hitLevels": [
+            "HIGH",
+            "LOW"
+          ],
+          "frames": {
+            "startup": 13,
+            "active": 3,
+            "recovery": 21
+          },
+          "damage": [
+            12,
+            16
+          ],
+          "onBlock": -12,
+          "onHit": 1,
+          "notes": "連段中途變下段破站防"
+        },
+        {
+          "id": "SC_6P",
+          "name": "鐵拳直搗",
+          "input": "6P",
+          "hitLevels": [
+            "MID"
+          ],
+          "frames": {
+            "startup": 13,
+            "active": 3,
+            "recovery": 17
+          },
+          "damage": [
+            22
+          ],
+          "onBlock": -4,
+          "hitReaction": "CRITICAL_STUN",
+          "notes": "主力起手，微前進判定"
+        },
+        {
+          "id": "SC_3P",
+          "name": "爆裂上勾拳",
+          "input": "3P",
+          "hitLevels": [
+            "MID"
+          ],
+          "frames": {
+            "startup": 15,
+            "active": 3,
+            "recovery": 26
+          },
+          "damage": [
+            26
+          ],
+          "onBlock": -12,
+          "hitReaction": "HIGH_LAUNCH",
+          "notes": "主力浮空技，高度極高"
+        },
+        {
+          "id": "SC_K",
+          "name": "重砲高踢",
+          "input": "K",
+          "hitLevels": [
+            "HIGH"
+          ],
+          "frames": {
+            "startup": 12,
+            "active": 3,
+            "recovery": 19
+          },
+          "damage": [
+            22
+          ],
+          "onBlock": -6,
+          "onHit": 5,
+          "notes": "距離長，適合反打突進"
+        },
+        {
+          "id": "SC_66K",
+          "name": "烈風飛膝",
+          "input": "66K",
+          "hitLevels": [
+            "MID"
+          ],
+          "frames": {
+            "startup": 15,
+            "active": 4,
+            "recovery": 23
+          },
+          "damage": [
+            30
+          ],
+          "onBlock": -5,
+          "hitReaction": "KNOCKBACK",
+          "advanceMeters": 2.1,
+          "notes": "強勢逼角"
+        },
+        {
+          "id": "SC_2K",
+          "name": "碎地踐踏",
+          "input": "2K",
+          "hitLevels": [
+            "LOW"
+          ],
+          "frames": {
+            "startup": 16,
+            "active": 3,
+            "recovery": 22
+          },
+          "damage": [
+            18
+          ],
+          "onBlock": -13,
+          "hitReaction": "CRITICAL_STUN",
+          "notes": "高風險低段重踢"
+        },
+        {
+          "id": "SC_PK",
+          "name": "衝撞肩擊",
+          "input": "P+K",
+          "hitLevels": [
+            "MID"
+          ],
+          "frames": {
+            "startup": 19,
+            "active": 4,
+            "recovery": 22
+          },
+          "damage": [
+            32
+          ],
+          "onBlock": 4,
+          "hitReaction": "CRITICAL_STUN",
+          "properties": [
+            "GUARD_BREAK",
+            "SUPER_ARMOR_6_14F"
+          ],
+          "notes": "強勢破防，帶霸體"
+        },
+        {
+          "id": "SC_4K",
+          "name": "迴轉後蹬踢",
+          "input": "4K",
+          "hitLevels": [
+            "MID"
+          ],
+          "frames": {
+            "startup": 16,
+            "active": 3,
+            "recovery": 21
+          },
+          "damage": [
+            26
+          ],
+          "onBlock": -7,
+          "hitReaction": "KNOCKBACK",
+          "notes": "打入牆角危險區域"
+        },
+        {
+          "id": "SC_9P",
+          "name": "擂台飛身肘擊",
+          "input": "9P",
+          "hitLevels": [
+            "MID"
+          ],
+          "frames": {
+            "startup": 17,
+            "active": 5,
+            "recovery": 24
+          },
+          "damage": [
+            25
+          ],
+          "onBlock": -8,
+          "hitReaction": "CRITICAL_STUN",
+          "properties": [
+            "AIRBORNE_LOW_CRUSH"
+          ],
+          "notes": "避開下段掃腿"
+        }
+      ],
+      "throwsAndHolds": [
+        {
+          "id": "SC_T",
+          "name": "腕部過肩摔",
+          "input": "T",
+          "type": "HIGH_THROW",
+          "frames": {
+            "startup": 5,
+            "active": 2,
+            "recovery": 24
+          },
+          "damage": 40,
+          "notes": "基礎投技"
+        },
+        {
+          "id": "SC_63214T",
+          "name": "颶風鎖喉摔",
+          "input": "63214T",
+          "type": "COMMAND_THROW",
+          "frames": {
+            "startup": 9,
+            "active": 2,
+            "recovery": 30
+          },
+          "damage": 56,
+          "wallBonusDamage": 14,
+          "notes": "招牌必殺投，撞牆追加傷害"
+        },
+        {
+          "id": "SC_41236T",
+          "name": "霸王炸彈摔",
+          "input": "41236T",
+          "type": "COMMAND_THROW",
+          "frames": {
+            "startup": 11,
+            "active": 2,
+            "recovery": 32
+          },
+          "damage": 64,
+          "hiCounterDamage": 96,
+          "notes": "高階指令投"
+        },
+        {
+          "id": "SC_2T",
+          "name": "腰斬攔截摔",
+          "input": "2T",
+          "type": "LOW_THROW",
+          "frames": {
+            "startup": 6,
+            "active": 2,
+            "recovery": 26
+          },
+          "damage": 46,
+          "notes": "抓蹲防"
+        },
+        {
+          "id": "SC_7H",
+          "name": "鋼臂格擋（上）",
+          "input": "7H",
+          "type": "HOLD_HIGH",
+          "activeWindow": [
+            1,
+            18
+          ],
+          "damage": 28,
+          "notes": "硬直優勢大"
+        },
+        {
+          "id": "SC_4H_6H",
+          "name": "十字肘擊反制（中）",
+          "input": "4H / 6H",
+          "type": "HOLD_MID",
+          "activeWindow": [
+            1,
+            18
+          ],
+          "damage": 30,
+          "notes": "反制後拉近距離進投技擇"
+        },
+        {
+          "id": "SC_1H",
+          "name": "碎膝擒拿（下）",
+          "input": "1H",
+          "type": "HOLD_LOW",
+          "activeWindow": [
+            1,
+            18
+          ],
+          "damage": 26,
+          "notes": "抓下段踢壓制倒地"
+        }
+      ]
+    }
+  ],
+  "tagCombos": [
+    {
+      "id": "TAG_AO_TO_SCARLETT",
+      "name": "月焰交響曲",
+      "trigger": "Ao lands T while Scarlett is ready, press H+P+K",
+      "totalDamage": 72,
+      "unblockable": true,
+      "stageInteraction": true
+    }
+  ]
+}

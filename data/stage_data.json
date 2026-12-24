@@ -1,0 +1,69 @@
+{
+  "stageId": "STAGE_MOONLIT_CRIMSON_SHRINE",
+  "name": "月夜紅蓮閣",
+  "nameEn": "Moonlit Crimson Shrine",
+  "conceptArtFilename": "images/stage_moonlit_crimson_shrine.png",
+  "tiers": [
+    {
+      "id": "TIER_UPPER",
+      "name": "上層：高台木造露台",
+      "dimensionsMeters": {
+        "width": 12.0,
+        "depth": 12.0
+      },
+      "surfaceMaterial": "WET_POLISHED_WOOD",
+      "elevationMeters": 4.5,
+      "ambientEffects": [
+        "DRIFTING_MIST",
+        "FALLING_SAKURA_PETALS",
+        "WATER_SPLASH_FOOTSTEPS"
+      ]
+    },
+    {
+      "id": "TIER_LOWER",
+      "name": "下層：石造中庭",
+      "dimensionsMeters": {
+        "width": 16.0,
+        "depth": 14.0
+      },
+      "surfaceMaterial": "STONE_TILES",
+      "elevationMeters": 0.0,
+      "ambientEffects": [
+        "LANTERN_GLOW",
+        "DRIFTING_MIST"
+      ]
+    }
+  ],
+  "dangerZones": [
+    {
+      "id": "DZ_BREAKABLE_RAILING",
+      "tierId": "TIER_UPPER",
+      "type": "BREAKABLE_RAILING",
+      "bonusDamage": 18,
+      "triggersStageDrop": true,
+      "dropFallBonusDamage": 12,
+      "targetTierId": "TIER_LOWER"
+    },
+    {
+      "id": "DZ_STONE_LANTERN",
+      "tierId": "BOTH",
+      "type": "DESTRUCTIBLE_PROP",
+      "bonusDamage": 14,
+      "hitReaction": "WALL_SPLAT_EXTRA_STUN"
+    },
+    {
+      "id": "DZ_CORRIDOR_WALL",
+      "tierId": "BOTH",
+      "type": "SOLID_WALL",
+      "bonusDamage": 10,
+      "hitReaction": "WALL_BOUNCE"
+    }
+  ],
+  "lighting": {
+    "keyLightColor": "#A8C8F0",
+    "keyLightIntensity": 1.4,
+    "lanternAccentColor": "#FF4A2A",
+    "fogColor": "#1B2738",
+    "timeOfDay": "NIGHT_FULL_MOON"
+  }
+}

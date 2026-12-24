@@ -68,7 +68,7 @@ export const STRIKE_ANIMS: Readonly<Record<string, StrikeAnim>> = {
   },
   jumpElbowR: {
     limb: 'foreArmR',
-    hop: 0.42,
+    hop: 0.26,
     windup: { hips: [0, -0.3, 0], hipsRot: [0.2, -0.6, 0], handR: [-0.32, 1.6, 0.05], chestRot: [-0.1, -0.2, 0], elbowR: [-0.8, 0.5, 0.3] },
     impact: { hips: [0, 0, 0.18], hipsRot: [0.35, 0.35, 0], chestRot: [0.45, 0.35, 0], headRot: [-0.4, -0.5, 0], handR: [-0.06, 1.38, 0.28], elbowR: [-0.1, 0, 1], handL: [0.4, 1.3, 0.1], footL: [0.12, 0.3, 0.1], footR: [-0.12, 0.38, -0.35] },
   },
@@ -99,13 +99,13 @@ export const STRIKE_ANIMS: Readonly<Record<string, StrikeAnim>> = {
   },
   flyingKneeR: {
     limb: 'shinR',
-    hop: 0.32,
+    hop: 0.2,
     windup: { hips: [0, -0.26, 0], hipsRot: [0.35, -0.3, 0], footR: [-0.12, 0.15, -0.38], handL: [0.14, 1.4, 0.45], handR: [-0.14, 1.35, 0.4] },
     impact: { hips: [0, 0.06, 0.28], hipsRot: [-0.4, 0.2, 0], chestRot: [0.4, 0, 0], headRot: [-0.1, -0.2, 0], footL: [0.1, 0.18, -0.3], footR: [-0.06, 0.78, 0.24], kneeR: [0, 0.8, 1], handL: [0.18, 1.1, 0.24], handR: [-0.24, 1.0, 0.1] },
   },
   flyingKickR: {
     limb: 'footR',
-    hop: 0.55,
+    hop: 0.28,
     windup: { hips: [0, -0.32, 0], hipsRot: [0.3, -0.4, 0], footR: [-0.12, 0.12, -0.3], handL: [0.3, 1.1, -0.1], handR: [-0.32, 1.1, -0.15] },
     impact: { hips: [0, 0.05, 0.12], hipsRot: [-0.5, 0.5, 0.2], chestRot: [0.3, -0.1, 0], headRot: [0.15, -0.35, 0], footR: [-0.03, 0.98, 0.9], kneeR: [-0.3, 1, 0.3], footL: [0.1, 0.5, 0.05], kneeL: [0.3, 0, 1], handL: [0.4, 1.25, 0], handR: [-0.42, 1.05, -0.2] },
   },

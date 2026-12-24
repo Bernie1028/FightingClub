@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { SIDE_DIRECTIONS } from '../engine/stagePhysics';
 import type { GameData, GameEvent, MatchState } from '../engine/types';
 import { CameraRig } from '../rendering/CameraRig';
+import { DebugBoxes } from '../rendering/DebugBoxes';
 import { FighterView } from '../rendering/FighterView';
 import { loadFighterModel } from '../rendering/models/modelRegistry';
 import { SceneManager, type Quality } from '../rendering/SceneManager';
@@ -16,6 +17,7 @@ export class StageRenderer {
   private readonly stage: StageBuilder;
   private readonly vfx: VfxManager;
   private readonly rig: CameraRig;
+  private readonly boxes: DebugBoxes;
   private views: FighterView[] = [];
   private time = 0;
   private loadToken = 0;
@@ -27,6 +29,8 @@ export class StageRenderer {
     this.sceneManager.scene.add(this.stage.group);
     this.vfx = new VfxManager(this.sceneManager.scene);
     this.rig = new CameraRig(this.sceneManager.camera);
+    this.boxes = new DebugBoxes(data);
+    this.sceneManager.scene.add(this.boxes.group);
     this.resize();
   }
 
@@ -53,6 +57,10 @@ export class StageRenderer {
   setQuality(quality: Quality): void {
     this.sceneManager.setQuality(quality);
     this.stage.setReflections(quality === 'high');
+  }
+
+  setDebugBoxes(visible: boolean): void {
+    this.boxes.group.visible = visible;
   }
 
   resize(): void {
@@ -109,6 +117,7 @@ export class StageRenderer {
     this.time += delta;
     this.stage.sync(state.stage);
     for (const view of this.views) view.update(previous, state, alpha, delta);
+    this.boxes.update(state);
     this.rig.update(state, realDelta, mode);
     const camera = this.sceneManager.camera;
     this.stage.update(this.time, camera.position, state.stage);
@@ -121,6 +130,7 @@ export class StageRenderer {
     this.loadToken += 1;
     for (const view of this.views) view.dispose();
     this.vfx.dispose();
+    this.boxes.dispose();
     this.stage.dispose();
     this.sceneManager.dispose();
   }

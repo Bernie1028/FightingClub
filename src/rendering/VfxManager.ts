@@ -119,13 +119,13 @@ export class VfxManager {
     }
   }
 
-  private shatter(at: THREE.Vector3, direction: THREE.Vector3, count: number, kind: 'wood' | 'stone', floor: number): void {
-    const palette = kind === 'wood' ? ['#6b3f29', '#8a5636', '#4a2a1c', '#a06a42'] : ['#7d848c', '#5b626b', '#959ca4'];
+  private shatter(at: THREE.Vector3, direction: THREE.Vector3, count: number, kind: 'wood' | 'stone', floor: number, size = 1): void {
+    const palette = kind === 'wood' ? ['#6b3f29', '#8a5636', '#4a2a1c', '#a06a42'] : ['#555c66', '#3f4650', '#6a727c'];
     for (let i = 0; i < count; i++) {
       const position = at.clone().add(new THREE.Vector3(random(-0.8, 0.8) * (1 - Math.abs(direction.x) * 0.8), random(-0.4, 0.5), random(-0.8, 0.8) * (1 - Math.abs(direction.z) * 0.8)));
       const velocity = direction.clone().multiplyScalar(random(1, 6)).add(new THREE.Vector3(random(-2, 2), random(1, 5), random(-2, 2)));
       const scale = kind === 'wood' ? new THREE.Vector3(random(0.03, 0.08), random(0.15, 0.6), random(0.03, 0.08)) : new THREE.Vector3(random(0.06, 0.24), random(0.05, 0.18), random(0.06, 0.24));
-      this.debris.spawn(position, velocity, scale, new THREE.Color(palette[i % palette.length]!), floor);
+      this.debris.spawn(position, velocity, scale.multiplyScalar(size), new THREE.Color(palette[i % palette.length]!), floor);
     }
   }
 
@@ -168,7 +168,11 @@ export class VfxManager {
         return this.burst(toVector(event.pos), COLOR.block, 24, 4);
       case 'throwImpact': {
         const at = toVector(event.pos);
+        const outcome = state.grapple?.outcome;
+        const isStandingBlow = outcome === 'STAGGER' || outcome === 'PULL_CLOSE';
+        if (isStandingBlow) at.y = floor + 1.25;
         this.burst(at, event.counter === 'HI_COUNTER' ? COLOR.hiCounter : COLOR.throwHit, 26, 4.6, 0.055);
+        if (isStandingBlow) return;
         this.ring(at.clone().setY(floor + 0.03), COLOR.throwHit, 1.7, 0.4, false);
         return this.groundImpact(at.setY(floor + 0.04), isWet, 1.3);
       }
@@ -177,7 +181,7 @@ export class VfxManager {
       case 'dropLand': {
         const at = toVector(event.pos).setY(floor + 0.04);
         this.ring(at, COLOR.heavy, 2.6, 0.5, false);
-        this.shatter(at, new THREE.Vector3(0, 0.6, 0), 24, 'stone', floor);
+        this.shatter(at, new THREE.Vector3(0, 0.6, 0), 24, 'stone', floor, 0.45);
         return this.dust(at, 26, '#8d98a8', 2.8);
       }
       case 'wallHit': {

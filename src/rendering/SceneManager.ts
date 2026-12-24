@@ -5,12 +5,15 @@ import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
+import { ResolutionGovernor } from '../core/ResolutionGovernor';
 import type { StageJson } from '../engine/types';
 import { MOONLIGHT_DIRECTION } from './stage/backdrop';
 
 export type Quality = 'low' | 'high';
 
 const SHADOW_RANGE = 6.5;
+/** Upper bound on shaded pixels, so large high-DPI windows still reach 60 FPS. */
+const PIXEL_BUDGET: Readonly<Record<Quality, number>> = { high: 2_100_000, low: 1_000_000 };
 
 /** Subtle vignette, plus the red/white pulse used for big hits. */
 const FINISH_SHADER = {
@@ -41,6 +44,7 @@ export class SceneManager {
   private readonly fill: THREE.DirectionalLight;
   private readonly keyOffset = MOONLIGHT_DIRECTION.clone().multiplyScalar(18);
   private quality: Quality = 'high';
+  private readonly governor = new ResolutionGovernor();
   private pulse = 0;
   private readonly pulseColor = new THREE.Color();
 
@@ -105,6 +109,7 @@ export class SceneManager {
 
   setQuality(quality: Quality): void {
     this.quality = quality;
+    this.governor.reset();
     this.bloom.enabled = quality === 'high';
     this.renderer.shadowMap.enabled = quality === 'high';
     this.key.castShadow = quality === 'high';
@@ -114,7 +119,8 @@ export class SceneManager {
   resize(): void {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
-    const ratio = Math.min(window.devicePixelRatio, this.quality === 'high' ? 1.5 : 1);
+    const budget = Math.sqrt(PIXEL_BUDGET[this.quality] / (width * height));
+    const ratio = Math.min(window.devicePixelRatio, this.quality === 'high' ? 1.5 : 1, budget) * this.governor.scale;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height);
     this.composer.setPixelRatio(ratio);
@@ -138,6 +144,7 @@ export class SceneManager {
     const uniforms = this.finish.uniforms as typeof FINISH_SHADER.uniforms;
     uniforms.flash.value.copy(this.pulseColor).multiplyScalar(this.pulse * 0.32);
     uniforms.split.value = this.pulse * 0.02;
+    if (this.governor.sample(delta)) this.resize();
     this.composer.render(delta);
   }
 

@@ -94,7 +94,9 @@ export class CameraRig {
     const distance = THREE.MathUtils.clamp(fit, MIN_DISTANCE, MAX_DISTANCE);
     if (state.grapple) {
       const t = state.grapple.frame / state.grapple.duration;
-      return { target, yaw: yaw + Math.sin(t * Math.PI) * 0.6, distance: Math.max(3.1, distance * 0.86), height: 0.35, speed: 6 };
+      const arc = Math.sin(t * Math.PI);
+      target.y += arc * 0.3;
+      return { target, yaw: yaw + arc * 0.6, distance: Math.max(3.9, distance), height: 0.35, speed: 6 };
     }
     return { target, yaw, distance, height: 0.42 + gap * 0.06, speed: 7 };
   }
@@ -129,7 +131,11 @@ export class CameraRig {
     const outward = Math.atan2(drop.victimTo.x - drop.victimFrom.x, drop.victimTo.z - drop.victimFrom.z);
     if (drop.frame <= 1) this.snap = true;
     if (drop.frame < 58) return { target: victim, yaw: outward - 0.55, distance: 5.2, height: -0.4 - drop.frame * 0.012, speed: 9 };
-    const centre = victim.lerp(this.bodyCentre(state, drop.victim === 0 ? 1 : 0), 0.35);
+    if (drop.frame === 58) this.snap = true;
+    // Stay on the falling body; bring the attacker in only once they have jumped down too.
+    const attacker = this.bodyCentre(state, drop.victim === 0 ? 1 : 0);
+    const hasLanded = attacker.y < state.stage.floorY + 1.6;
+    const centre = victim.lerp(attacker, hasLanded ? 0.45 : 0);
     return { target: centre, yaw, distance: 6, height: 0.9, speed: 3.2 };
   }
 

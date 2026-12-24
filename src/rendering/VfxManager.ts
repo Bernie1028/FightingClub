@@ -92,6 +92,8 @@ export class VfxManager {
     slot.mesh.position.copy(at);
     slot.mesh.material.color.set(color).multiplyScalar(1.7);
     slot.mesh.visible = true;
+    // Camera-facing rings must not be sliced by nearby walls.
+    slot.mesh.material.depthTest = !billboard;
     if (!billboard) slot.mesh.rotation.set(-Math.PI / 2, 0, 0);
     Object.assign(slot, { age: 0, life, size, billboard });
   }

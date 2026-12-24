@@ -88,7 +88,7 @@ export const useAppStore = create<AppState>()((set, get) => ({
   screen: 'title',
   setup: { mode: 'cpu', characters: ['ao_kannazuki', 'scarlett_walker'], difficulty: 'normal', dummy: 'stand' },
   settings: parseSettings(typeof window === 'undefined' ? null : (storage()?.getItem(SETTINGS_KEY) ?? null)),
-  panels: { moves: false, frames: false, boxes: false, help: false },
+  panels: { moves: false, frames: false, boxes: false, help: true },
   paused: false,
   device: 'keyboard',
   loading: true,

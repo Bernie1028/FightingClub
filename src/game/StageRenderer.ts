@@ -38,7 +38,7 @@ export class StageRenderer {
   async setFighters(charIds: readonly [string, string]): Promise<void> {
     if (this.views.length === 2 && this.views.every((view, i) => view.charId === charIds[i])) return this.resetRound();
     const token = ++this.loadToken;
-    const models = await Promise.all(charIds.map((id) => loadFighterModel(id)));
+    const models = await Promise.all(charIds.map((id, i) => loadFighterModel(id, i === 1 && charIds[0] === charIds[1])));
     if (token !== this.loadToken) {
       for (const model of models) model.dispose();
       return;

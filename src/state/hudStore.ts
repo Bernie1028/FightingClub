@@ -1,6 +1,6 @@
 /** HUD data. The game loop writes here only when a displayed value changes. */
 import { create } from 'zustand';
-import type { PlayerIndex } from '../engine/types';
+import type { ActionId, PlayerIndex } from '../engine/types';
 
 export type CalloutTone = 'counter' | 'hiCounter' | 'hold' | 'break' | 'stun' | 'danger' | 'throw';
 
@@ -24,7 +24,7 @@ export interface Announcement {
 }
 
 export interface FrameReadout {
-  action: string;
+  action: ActionId;
   frame: number;
   total: number | null;
   move: string | null;

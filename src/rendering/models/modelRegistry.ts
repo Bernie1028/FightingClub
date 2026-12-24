@@ -10,8 +10,8 @@ import { ProceduralFighter } from './ProceduralFighter';
  */
 export const MODEL_FILES: Readonly<Record<string, string>> = {};
 
-export async function loadFighterModel(charId: string): Promise<FighterModel> {
-  const look = appearanceFor(charId);
+export async function loadFighterModel(charId: string, isAlternate = false): Promise<FighterModel> {
+  const look = appearanceFor(charId, isAlternate);
   const file = MODEL_FILES[charId];
   if (!file) return new ProceduralFighter(look);
   try {

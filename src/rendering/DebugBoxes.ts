@@ -4,8 +4,7 @@ import { hurtSpan } from '../engine/combatResolver';
 import { HIT_HALF_WIDTH, HURT_RADIUS, LEVEL_SPAN } from '../engine/constants';
 import { currentMove, type TickContext } from '../engine/context';
 import type { FighterState, GameData, MatchState } from '../engine/types';
-
-const COLORS = { hurt: '#3fa7ff', invulnerable: '#9aa4b2', hit: '#ff3b30', startup: '#ffb020', throw: '#c86bff', hold: '#3df0c0' } as const;
+import { DEBUG_COLORS as COLORS } from './debugColors';
 
 interface BoxView {
   mesh: THREE.Mesh<THREE.BoxGeometry, THREE.MeshBasicMaterial>;

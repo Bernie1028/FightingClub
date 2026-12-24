@@ -274,4 +274,29 @@ export const APPEARANCES: Readonly<Record<string, Appearance>> = {
 };
 
 /** Neutral look for characters that only exist in JSON so far. */
-export const appearanceFor = (charId: string): Appearance => APPEARANCES[charId] ?? APPEARANCES.scarlett_walker!;
+/** Second-player colours, used when both sides pick the same character. */
+const ALTERNATES: Readonly<Record<string, (base: Appearance) => Appearance>> = {
+  ao_kannazuki: (base) => ({
+    ...base,
+    hair: { ...base.hair, base: '#b9bfd0', light: '#f2f5ff', dark: '#6c7388' },
+    gloves: { ...base.gloves, cuff: '#5a1420', cuffTrim: '#b33a4a', hand: '#241016' },
+    boots: { ...base.boots, shaft: '#571623', trim: '#a23444' },
+    sash: { color: '#e9d9c8', panel: '#c2414f', trim: '#5a1420' },
+    ribbon: '#e25563',
+    rim: '#ffb0b8',
+    accent: '#ff7a8a',
+  }),
+  scarlett_walker: (base) => ({
+    ...base,
+    hair: { ...base.hair, base: '#3a2420', light: '#7a4a3c', dark: '#160d0c' },
+    gloves: { ...base.gloves, cuff: '#1f5fb8', cuffTrim: '#0c2850' },
+    boots: { ...base.boots, trim: '#1f5fb8' },
+    rim: '#8ab8ff',
+    accent: '#4f9bff',
+  }),
+};
+
+export function appearanceFor(charId: string, isAlternate = false): Appearance {
+  const base = APPEARANCES[charId] ?? APPEARANCES.scarlett_walker!;
+  return isAlternate ? (ALTERNATES[charId]?.(base) ?? base) : base;
+}

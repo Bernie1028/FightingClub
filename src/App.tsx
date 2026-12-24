@@ -1,25 +1,71 @@
-import { useEffect, useRef } from 'react';
-import { GAME_DATA } from './data/gameData';
-import { GameSession } from './game/GameSession';
-import { InputManager } from './input/InputManager';
+import { useEffect, useRef, useState } from 'react';
+import { GameController } from './game/GameController';
 import { useAppStore } from './state/appStore';
+import { ControllerContext } from './ui/controllerContext';
+import { FightHud } from './ui/screens/FightHud';
+import { PauseMenu } from './ui/screens/PauseMenu';
+import { ResultScreen } from './ui/screens/ResultScreen';
+import { SelectScreen } from './ui/screens/SelectScreen';
+import { TitleScreen } from './ui/screens/TitleScreen';
 
-/** Phase 3 shell: drops straight into a CPU match. */
+const START_FAILED = '無法啟動 3D 畫面。請確認瀏覽器支援 WebGL 2，並已開啟硬體加速。';
+
+function Screens() {
+  const screen = useAppStore((s) => s.screen);
+  const isPaused = useAppStore((s) => s.paused);
+  if (screen === 'title') return <TitleScreen />;
+  if (screen === 'select') return <SelectScreen />;
+  if (screen === 'result') return <ResultScreen />;
+  return (
+    <>
+      <FightHud />
+      {isPaused && <PauseMenu />}
+    </>
+  );
+}
+
 export function App() {
   const container = useRef<HTMLDivElement>(null);
+  const [controller, setController] = useState<GameController | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const isLoading = useAppStore((s) => s.loading);
+
   useEffect(() => {
     if (!container.current) return;
-    const input = new InputManager();
-    input.captureKeys = true;
-    const { setup } = useAppStore.getState();
-    const session = new GameSession(container.current, GAME_DATA, input, setup);
-    session.start();
-    void session.startMatch(setup);
-    if (import.meta.env.DEV) Object.assign(window, { __session: session });
-    return () => {
-      session.dispose();
-      input.dispose();
+    let created: GameController | null = null;
+    const fail = (reason: unknown): void => {
+      console.error(reason);
+      setError(START_FAILED);
     };
+    try {
+      created = new GameController(container.current);
+      setController(created);
+      if (import.meta.env.DEV) Object.assign(window, { __game: created });
+      created.start().catch(fail);
+    } catch (reason) {
+      fail(reason);
+    }
+    return () => created?.dispose();
   }, []);
-  return <div ref={container} className="fixed inset-0 bg-black" />;
+
+  return (
+    <div className="fixed inset-0 overflow-hidden bg-ink text-paper select-none">
+      <div ref={container} className="absolute inset-0" />
+      {controller && !error && !isLoading && (
+        <ControllerContext value={controller}>
+          <Screens />
+        </ControllerContext>
+      )}
+      {isLoading && !error && (
+        <div role="status" className="absolute inset-0 grid place-items-center bg-ink font-serif text-2xl tracking-[0.3em] text-moon">
+          準備中
+        </div>
+      )}
+      {error && (
+        <p role="alert" className="absolute inset-0 grid place-items-center bg-ink px-8 text-center text-lg">
+          {error}
+        </p>
+      )}
+    </div>
+  );
 }

@@ -3,7 +3,8 @@ import { EMPTY_INPUT, type RawInput } from '../core/InputBuffer';
 import { DUO_KEYS_P1, DUO_KEYS_P2, type GameAction, type KeyBindings, PAD_BUTTONS, SOLO_KEYS } from './bindings';
 
 export type InputDevice = 'keyboard' | 'gamepad';
-export type MenuEvent = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause';
+export type PanelKey = 'moves' | 'frames' | 'boxes' | 'help';
+export type MenuEvent = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 'pause' | PanelKey;
 
 const STICK_THRESHOLD = 0.45;
 const ACTIONS = Object.keys(PAD_BUTTONS) as GameAction[];
@@ -15,7 +16,22 @@ const PAD_MENU: readonly (readonly [number, MenuEvent])[] = [
   [0, 'confirm'],
   [1, 'back'],
   [9, 'pause'],
+  [8, 'moves'],
+  [10, 'frames'],
+  [11, 'boxes'],
 ];
+
+const KEY_MENU: Readonly<Record<string, MenuEvent>> = {
+  ArrowUp: 'up',
+  ArrowDown: 'down',
+  ArrowLeft: 'left',
+  ArrowRight: 'right',
+  KeyW: 'up',
+  KeyS: 'down',
+  KeyA: 'left',
+  KeyD: 'right',
+};
+const KEY_PANELS: Readonly<Record<string, PanelKey>> = { Digit1: 'moves', Digit2: 'frames', Digit3: 'boxes', Digit4: 'help' };
 
 type Held = Record<GameAction, boolean>;
 
@@ -60,12 +76,23 @@ export class InputManager {
   private readonly handleKeyDown = (event: KeyboardEvent): void => {
     if (event.metaKey || event.ctrlKey || event.altKey) return;
     this.setDevice('keyboard');
-    if (event.code === 'Escape' && !event.repeat) this.emitMenu('pause');
-    if (this.captureKeys && event.code !== 'Tab' && !/^F\d+$/.test(event.code)) event.preventDefault();
+    if (!this.captureKeys) return this.handleMenuKey(event);
+    if (event.code !== 'Tab' && !/^F\d+$/.test(event.code)) event.preventDefault();
     if (event.repeat) return;
+    if (event.code === 'Escape') return this.emitMenu('pause');
+    const panel = KEY_PANELS[event.code];
+    if (panel) return this.emitMenu(panel);
     this.keys.add(event.code);
     this.tapped.add(event.code);
   };
+
+  private handleMenuKey(event: KeyboardEvent): void {
+    if (event.code === 'Escape' && !event.repeat) return this.emitMenu('back');
+    const menu = KEY_MENU[event.code];
+    if (!menu) return;
+    event.preventDefault();
+    this.emitMenu(menu);
+  }
 
   private readonly handleKeyUp = (event: KeyboardEvent): void => {
     this.keys.delete(event.code);

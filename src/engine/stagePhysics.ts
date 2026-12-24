@@ -37,7 +37,7 @@ import type {
 
 export type SideKind = 'WALL' | 'RAIL' | 'BREAKABLE';
 
-const SIDE_NORMALS: Readonly<Record<SideId, { x: number; z: number }>> = {
+export const SIDE_DIRECTIONS: Readonly<Record<SideId, { x: number; z: number }>> = {
   left: { x: -1, z: 0 },
   right: { x: 1, z: 0 },
   back: { x: 0, z: -1 },
@@ -118,7 +118,7 @@ export function dangerDirection(stage: StageState, pos: Vec3, fallback: number):
   const targets: { yaw: number; distance: number }[] = [];
   for (const side of ['left', 'right', 'front', 'back'] as const) {
     if (sideKind(stage.tierId, side) === 'RAIL') continue;
-    const n = SIDE_NORMALS[side];
+    const n = SIDE_DIRECTIONS[side];
     const half = n.x !== 0 ? stage.halfWidth : stage.halfDepth;
     const along = n.x !== 0 ? (pos.x - stage.centerX) * n.x : (pos.z - stage.centerZ) * n.z;
     // Breakable rails are the prize, so they win over a slightly closer wall.
@@ -152,7 +152,7 @@ const worldPos = (stage: StageState, pos: Vec3, height: number): Vec3 => ({
 
 function startDrop(ctx: TickContext, victim: FighterState, side: SideId): void {
   const { state, data } = ctx;
-  const n = SIDE_NORMALS[side];
+  const n = SIDE_DIRECTIONS[side];
   const upper = state.stage;
   const lower = createStageState(data.stage, 'TIER_LOWER', side);
   const height = upper.floorY - lower.floorY;
@@ -194,7 +194,7 @@ function hitBreakableRail(ctx: TickContext, fighter: FighterState, side: SideId)
 }
 
 function bounceOffWall(ctx: TickContext, fighter: FighterState, side: SideId, extraStun: number): void {
-  const n = SIDE_NORMALS[side];
+  const n = SIDE_DIRECTIONS[side];
   const splat = fighter.flight === 'WALL_SPLAT' || extraStun > 0;
   fighter.wallHitUsed = true;
   fighter.stunCount = 1;
@@ -277,7 +277,7 @@ export function updateBody(ctx: TickContext, fighter: FighterState): void {
   }
   if (fighter.action === 'KNOCKBACK') {
     const side = touchedSide(ctx.state.stage, fighter.pos);
-    const n = side ? SIDE_NORMALS[side] : null;
+    const n = side ? SIDE_DIRECTIONS[side] : null;
     if (side && n && fighter.vel.x * n.x + fighter.vel.z * n.z > 0.5) hitWall(ctx, fighter, side);
     if (ctx.state.drop) return;
   }

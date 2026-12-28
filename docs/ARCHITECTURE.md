@@ -18,6 +18,14 @@ data/*.json ─► data/loader ─► GameData ─► engine/match.stepMatch(sta
 - `stepMatch` 會先複製狀態再更新，呼叫端拿到的永遠是不可變快照，方便測試、重播，以及未來做 rollback。
 - React 只在數值「改變」時收到 HUD 更新；位置、幀數等逐幀資料不進 React。
 
+## 應用層
+
+- `game/GameController`：畫面切換、暫停、音訊與設定；底下只有一個 `GameSession`。
+- `game/GameSession`：持有 `GameLoop` 與目前的 `MatchState`，每個 tick 讀輸入、推進引擎、分送事件；慢動作只改時間倍率。
+- `game/StageRenderer`：持有所有 Three.js 物件；`game/HudPresenter`：把事件轉成 HUD 更新。
+- `input/InputManager`：鍵盤與手把，輸出 `RawInput` 與選單事件。選單以 DOM focus 移動。關閉選單時仍按著的手把按鈕會被忽略，放開後才重新生效。
+- `rendering/SceneManager`：依像素預算與 `ResolutionGovernor` 調整解析度，並通知粒子系統。
+
 ## 每個 tick 的順序
 
 1. 讀取輸入並轉成相對方向（6 = 朝對手），寫入 buffer（指令保留 10F，hitstop 期間不老化）。

@@ -45,6 +45,8 @@ export class SceneManager {
   private readonly keyOffset = MOONLIGHT_DIRECTION.clone().multiplyScalar(18);
   private quality: Quality = 'high';
   private readonly governor = new ResolutionGovernor();
+  /** Called with the drawing-buffer height whenever it changes. */
+  onResize: (pixelHeight: number) => void = () => {};
   private pulse = 0;
   private readonly pulseColor = new THREE.Color();
 
@@ -127,6 +129,7 @@ export class SceneManager {
     this.composer.setSize(width, height);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
+    this.onResize(this.renderer.domElement.height);
   }
 
   /** Full-screen colour pulse with a touch of chromatic split. */
@@ -139,7 +142,7 @@ export class SceneManager {
     this.key.target.position.copy(focus);
     this.key.position.copy(focus).add(this.keyOffset);
     this.fill.target.position.copy(focus);
-    this.fill.position.copy(this.camera.position).add(new THREE.Vector3(0, 1.6, 0));
+    this.fill.position.copy(this.camera.position).y += 1.6;
     this.pulse = Math.max(0, this.pulse - delta * 3.2);
     const uniforms = this.finish.uniforms as typeof FINISH_SHADER.uniforms;
     uniforms.flash.value.copy(this.pulseColor).multiplyScalar(this.pulse * 0.32);

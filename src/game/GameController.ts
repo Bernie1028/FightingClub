@@ -73,6 +73,7 @@ export class GameController {
       await this.session.startMatch(setup);
       setScreen('fight');
       this.input.captureKeys = true;
+      this.input.ignoreHeldButtons();
       this.audio.setDucked(false);
       this.audio.playMusic('battle');
     });
@@ -118,6 +119,7 @@ export class GameController {
   resume(): void {
     const { setup, setPaused } = useAppStore.getState();
     this.input.captureKeys = true;
+    this.input.ignoreHeldButtons();
     if (setup.mode === 'practice') this.session.setDummy(setup);
     this.session.setPaused(false);
     this.audio.setDucked(false);

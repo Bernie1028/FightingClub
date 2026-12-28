@@ -14,6 +14,13 @@ export class FrameMeter {
 
   /** Returns the latest exchange when it changed this tick, otherwise null. */
   tick(state: MatchState): LastExchange | null {
+    const exchange = this.measure(state);
+    // Fighters are replaced between rounds, so an advantage across them means nothing.
+    if (state.events.some((e) => e.type === 'ko' || e.type === 'timeUp' || e.type === 'roundIntro')) this.measuring = false;
+    return exchange;
+  }
+
+  private measure(state: MatchState): LastExchange | null {
     for (const event of state.events) {
       if (event.type === 'hit' || event.type === 'block' || event.type === 'guardBreak') {
         return this.begin(state, event.attacker, event.type === 'hit' ? 'hit' : 'block');

@@ -8,6 +8,7 @@ export type MenuEvent = 'up' | 'down' | 'left' | 'right' | 'confirm' | 'back' | 
 
 const STICK_THRESHOLD = 0.45;
 const ACTIONS = Object.keys(PAD_BUTTONS) as GameAction[];
+const PAD_DIRECTIONS: ReadonlySet<number> = new Set([12, 13, 14, 15]);
 const PAD_MENU: readonly (readonly [number, MenuEvent])[] = [
   [12, 'up'],
   [13, 'down'],
@@ -46,6 +47,8 @@ export class InputManager {
   private readonly tapped = new Set<string>();
   private readonly menuListeners = new Set<(event: MenuEvent) => void>();
   private readonly padPressed = new Map<number, Set<MenuEvent>>();
+  /** Per pad: buttons still down from a menu, ignored until released. */
+  private readonly heldFromMenu = new Map<number, Set<number>>();
   private device: InputDevice = 'keyboard';
   /** While true, game keys do not scroll the page or trigger focused buttons. */
   captureKeys = false;
@@ -114,7 +117,9 @@ export class InputManager {
   }
 
   private pad(pad: Gamepad | undefined): Held {
-    const pressed = (a: GameAction): boolean => PAD_BUTTONS[a].some((i) => pad?.buttons[i]?.pressed ?? false);
+    const ignored = pad && this.heldFromMenu.get(pad.index);
+    for (const i of ignored ?? []) if (!pad?.buttons[i]?.pressed) ignored?.delete(i);
+    const pressed = (a: GameAction): boolean => PAD_BUTTONS[a].some((i) => !ignored?.has(i) && (pad?.buttons[i]?.pressed ?? false));
     const held = Object.fromEntries(ACTIONS.map((a) => [a, pressed(a)])) as Held;
     const [x = 0, y = 0] = pad?.axes ?? [];
     return {
@@ -128,6 +133,14 @@ export class InputManager {
 
   private combine(keyboard: Held, pad: Held): RawInput {
     return toRaw(Object.fromEntries(ACTIONS.map((a) => [a, keyboard[a] || pad[a]])) as Held);
+  }
+
+  /** Call when a menu closes, so the button that closed it does not also attack. */
+  ignoreHeldButtons(): void {
+    for (const pad of this.pads()) {
+      const held = pad.buttons.flatMap((b, i) => (b.pressed && !PAD_DIRECTIONS.has(i) ? [i] : []));
+      this.heldFromMenu.set(pad.index, new Set(held));
+    }
   }
 
   /** Read both players for one tick. With a single pad in 2P mode, the pad belongs to 2P. */

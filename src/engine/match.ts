@@ -116,7 +116,7 @@ function updateView(state: MatchState): void {
 }
 
 function readInputs(state: MatchState, inputs: readonly [RawInput, RawInput]): void {
-  const frozen = state.hitstop > 0 || state.grapple !== null || state.drop !== null;
+  const frozen = state.hitstop > 0;
   for (const fighter of state.fighters) {
     const raw = inputs[fighter.index];
     fighter.input = pushInput(fighter.input, raw, facesRight(state, fighter.index), frozen);

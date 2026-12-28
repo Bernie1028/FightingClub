@@ -46,6 +46,7 @@ export class VfxManager {
   private readonly petalMesh: THREE.InstancedMesh;
   private readonly rings: Shockwave[];
   private readonly matrix = new THREE.Matrix4();
+  private readonly petalWorld = new THREE.Vector3();
   private readonly quaternion = new THREE.Quaternion();
   private readonly euler = new THREE.Euler();
   private readonly one = new THREE.Vector3(1, 1, 1);
@@ -244,7 +245,7 @@ export class VfxManager {
       const turn = time * petal.spin + petal.phase;
       if (settled) this.euler.set(-Math.PI / 2, 0, petal.phase);
       else this.euler.set(turn, turn * 0.7, petal.phase);
-      const world = new THREE.Vector3(focus.x + p.x, floorY + p.y + 0.008, focus.z + p.z);
+      const world = this.petalWorld.set(focus.x + p.x, floorY + p.y + 0.008, focus.z + p.z);
       this.petalMesh.setMatrixAt(i, this.matrix.compose(world, this.quaternion.setFromEuler(this.euler), this.one));
     });
     this.petalMesh.instanceMatrix.needsUpdate = true;

@@ -109,3 +109,15 @@ describe('gamepad', () => {
     expect(onDeviceChange).toHaveBeenCalledExactlyOnceWith('gamepad');
   });
 });
+
+describe('leaving a menu with the pad', () => {
+  test('a button still held from the menu does nothing until it is pressed again', () => {
+    pads = [createPad(0, [1, 15])];
+    input.ignoreHeldButtons();
+    expect(input.read(false)[0]).toMatchObject({ t: false, right: true });
+    pads = [createPad(0)];
+    input.read(false);
+    pads = [createPad(0, [1])];
+    expect(input.read(false)[0].t).toBe(true);
+  });
+});

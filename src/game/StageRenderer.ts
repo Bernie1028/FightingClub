@@ -31,6 +31,7 @@ export class StageRenderer {
     this.rig = new CameraRig(this.sceneManager.camera);
     this.boxes = new DebugBoxes(data);
     this.sceneManager.scene.add(this.boxes.group);
+    this.sceneManager.onResize = (pixels) => this.vfx.setViewportHeight(pixels);
     this.resize();
   }
 
@@ -65,7 +66,6 @@ export class StageRenderer {
 
   resize(): void {
     this.sceneManager.resize();
-    this.vfx.setViewportHeight(this.sceneManager.renderer.domElement.height);
   }
 
   handleEvent(event: GameEvent, state: MatchState): void {

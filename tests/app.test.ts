@@ -68,4 +68,18 @@ describe('FrameMeter', () => {
       expect(last).toMatchObject({ name: move.name, result: isGuarding ? 'block' : 'hit', advantage: isGuarding ? move.onBlock : move.onHit });
     }
   });
+
+  test('stops measuring when the round ends', () => {
+    const meter = new FrameMeter(GAME_DATA);
+    let state = fight(0.9);
+    state = { ...state, fighters: [state.fighters[0], { ...state.fighters[1], hp: 1 }] };
+    const seen: LastExchange[] = [];
+    for (let i = 0; i < 900; i++) {
+      state = stepMatch(GAME_DATA, state, [{ ...EMPTY_INPUT, p: i === 12 }, EMPTY_INPUT]);
+      const exchange = meter.tick(state);
+      if (exchange) seen.push(exchange);
+    }
+    expect(state.round).toBe(2);
+    expect(seen.map((e) => e.advantage)).toEqual([null]);
+  });
 });

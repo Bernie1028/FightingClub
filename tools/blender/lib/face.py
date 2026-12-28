@@ -1,4 +1,6 @@
 """Swaps the dummy head for the character's own and removes skin nobody can see."""
+import os
+
 import bmesh
 import numpy as np
 from mathutils import Vector
@@ -8,8 +10,9 @@ import refine_face
 from . import materials
 from .cloth import bvh_of, finish, positions
 from .face_paint import paint_body
-from .human import asset
 
+# Collarbones, knees and hands of the anime body.
+BODY_NORMAL = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "assets", "cc0_body_normal.png")
 # How far under a garment the skin still exists, so hems never show a gap.
 HEM_MARGIN = 0.006
 # How far the dummy head may stick out of the new one.
@@ -53,12 +56,12 @@ def _remove(body, hidden):
     bm.free()
 
 
-def finish_head(body, name, head, skin, covered, skull):
+def finish_head(body, name, head, covered, skull):
     """`head` comes from human.create_human; returns the new head's objects."""
     parts = refine_face.build_head(body, name, head["marks"], skull)
-    texture = paint_body(body, name, asset("skins", *skin))
+    texture = paint_body(body, name)
     co = positions(body.data)
     under_clothes = np.max([field(co) for field in covered], axis=0) > HEM_MARGIN
     _remove(body, under_clothes | _behind_face(body, parts[0]))
-    finish(body, materials.skin("Skin", texture))
+    finish(body, materials.skin("Skin", texture, BODY_NORMAL))
     return parts

@@ -59,6 +59,45 @@ def subdivided(body, levels=1):
     return copy
 
 
+def drape(source, hem, crest, slack):
+    """Copy whose front falls straight from the fullest line of the chest to the hem, as woven cloth does.
+
+    `crest` is the height range that holds the fullest line, `slack` the gap left at the hem.
+    """
+    obj = link(f"{source.name}Draped", source.data.copy())
+    for group in source.vertex_groups:
+        obj.vertex_groups.new(name=group.name)
+    co = positions(obj.data)
+    front = co[(co[:, 1] < 0) & (co[:, 2] > hem - 0.02) & (co[:, 2] < crest[1])]
+    columns, full, low = [], [], []
+    for x in np.linspace(-0.13, 0.13, 53):
+        near = front[np.abs(front[:, 0] - x) < 0.012]
+        band, edge = near[near[:, 2] > crest[0]], near[np.abs(near[:, 2] - hem) < 0.02]
+        # Beside the waist there is no hem to fall to; the nearest column counts there.
+        if len(band) and len(edge):
+            columns.append(x)
+            full.append(band[np.argmin(band[:, 1])][1:])
+            low.append(edge[:, 1].min() - slack)
+    full = np.array(full)
+    top_y, top_z, low_y = (np.interp(co[:, 0], columns, v) for v in (full[:, 0], full[:, 1], low))
+    t = np.clip((co[:, 2] - hem) / (top_z - hem), 0, 1)
+    line = low_y + (top_y - low_y) * t ** 0.8
+    fade = lambda v: np.clip(v, 0, 1) ** 2 * (3 - 2 * np.clip(v, 0, 1))
+    # Eases out at the flanks and below the hem, or the edge would tear into steps.
+    share = fade((0.135 - np.abs(co[:, 0])) / 0.05) * fade((0.01 - co[:, 1]) / 0.05) * fade((co[:, 2] - hem + 0.08) / 0.05)
+    push = np.where(co[:, 2] < top_z, np.minimum(0, line - co[:, 1]) * share, 0)
+    edges = _neighbours(obj.data)
+    degree = np.maximum(1, np.bincount(edges.ravel(), minlength=len(co)))
+    for _ in range(12):
+        total = np.zeros(len(co))
+        np.add.at(total, edges[:, 0], push[edges[:, 1]])
+        np.add.at(total, edges[:, 1], push[edges[:, 0]])
+        push = (push + total / degree) / 2
+    co[:, 1] += push
+    set_positions(obj.data, co)
+    return obj
+
+
 def cut(source, inside, name):
     """Keeps the part of `source` where inside(xyz) > 0, with a clean edge along the zero line.
 
@@ -211,6 +250,13 @@ def garment(source, tree, inside, name, material, offset=0.004, thickness=0.003,
         relax(obj, 2)
     thicken(obj, thickness, bevel)
     return finish(obj, material)
+
+
+def level_hem(obj, height):
+    """Straightens a hem that thickening pushed below its line."""
+    co = positions(obj.data)
+    co[:, 2] = np.maximum(co[:, 2], height)
+    set_positions(obj.data, co)
 
 
 def bind_rigid(obj, bone):

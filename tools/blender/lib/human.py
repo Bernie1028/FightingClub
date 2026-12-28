@@ -1,6 +1,5 @@
 """Creates a female base mesh, face parts and skeleton with the MPFB add-on."""
 import importlib
-import os
 import sys
 
 import addon_utils
@@ -21,13 +20,6 @@ def mpfb(service, name):
     if MPFB_MODULE not in sys.modules:
         raise SystemExit("MPFB is not installed. See tools/blender/README.md.")
     return getattr(importlib.import_module(f"{MPFB_MODULE}.services.{service}"), name)
-
-
-def asset(*parts):
-    path = os.path.join(mpfb("locationservice", "LocationService").get_user_data(), *parts)
-    if not os.path.exists(path):
-        raise SystemExit(f"Missing MakeHuman system asset: {path}. See tools/blender/README.md.")
-    return path
 
 
 def reset_scene():
@@ -92,24 +84,14 @@ def _strip_modifiers(obj):
         obj.modifiers.remove(modifier)
 
 
-def _soften_chest(body, reach=0.045, passes=300):
-    """Rounds the front of the chest, so garments fall smoothly over it."""
-    from .cloth import positions, set_positions
+def _with_anime_body(body, rig, marks, recipe):
+    """Joining renumbers the vertices, so the landmarks are found again by position."""
+    from .anime_body import replace_below_neck
+    from .cloth import positions
+    places = {name: positions(body.data)[index] for name, index in marks.items()}
+    replace_below_neck(body, rig, recipe)
     co = positions(body.data)
-    top = co[:, 2].max()
-    edges = np.array([e.vertices[:] for e in body.data.edges])
-    amount = np.zeros(len(co))
-    for side in (1, -1):
-        chest = np.where((co[:, 0] * side > 0.02) & (np.abs(co[:, 0]) < 0.13) & (co[:, 2] > top * 0.68) & (co[:, 2] < top * 0.82))[0]
-        peak = co[chest[np.argmin(co[chest][:, 1])]]
-        amount = np.maximum(amount, np.clip(1.4 - np.linalg.norm(co - peak, axis=1) / reach, 0, 1))
-    count = np.bincount(edges.ravel(), minlength=len(co))[:, None]
-    for _ in range(passes):
-        total = np.zeros_like(co)
-        np.add.at(total, edges[:, 0], co[edges[:, 1]])
-        np.add.at(total, edges[:, 1], co[edges[:, 0]])
-        co = co + (total / np.maximum(count, 1) - co) * amount[:, None] * 0.5
-    set_positions(body.data, co)
+    return {name: int(np.argmin(np.linalg.norm(co - place, axis=1))) for name, place in places.items()}
 
 
 def create_human(name, spec):
@@ -136,7 +118,6 @@ def create_human(name, spec):
         group.name = group.name.replace(BONE_PREFIX, "")
     body.name = "Body"
     rig.name = "Armature"
+    marks = _with_anime_body(body, rig, face_fit.remove_vertices(body, fit.inner, fit.marks), spec["anime"])
     add_twist_bones(rig, body)
-    _soften_chest(body)
-    marks = face_fit.remove_vertices(body, fit.inner, fit.marks)
     return body, rig, {"marks": marks}

@@ -32,7 +32,8 @@ blender --background --python tools/blender/build_ao.py -- --draft
 
 | 步驟 | 檔案 |
 |---|---|
-| 身體：以 MPFB 女性基礎網格調整比例，建立骨架 | `lib/human.py`、`lib/rig.py` |
+| 骨架：以 MPFB 女性基礎網格量測關節位置，並保留耳朵與後腦 | `lib/human.py`、`lib/rig.py` |
+| 身體：把 CC0 日系素體貼合骨架，在脖子與頭部接合 | `lib/anime_body.py` |
 | 量測：讓基礎頭部貼合設定圖的臉部標記點 | `lib/face_fit.py`、`lib/face_refs.py` |
 | 換頭：把 CC0 日系頭部變形到同一組標記點 | `lib/head_shape.py`、`refine_face.py` |
 | 膚色：投影設定圖的臉部色彩，統一全身膚色 | `lib/face_paint.py` |
@@ -40,7 +41,7 @@ blender --background --python tools/blender/build_ao.py -- --draft
 | 服裝與配件 | `build_ao.py`、`build_scarlett.py`、`lib/cloth.py`、`lib/gear.py` |
 | 烘焙貼圖與匯出 | `lib/bake.py`、`lib/export.py` |
 
-調整外觀時：身材比例改建置腳本開頭的 `BODY`，髮型改 `HAIR`，五官位置改 `lib/face_refs.py`。
+調整外觀時：身材比例改建置腳本開頭的 `ANIME`，骨架與關節高度改 `BODY`，髮型改 `HAIR`，五官位置改 `lib/face_refs.py`。
 
 材質的 `kind`（`skin`、`hair`、`cloth`、`gear`、`face`）會寫進 `.glb`，遊戲依此決定著色方式。`HairTail_01` 這類「名稱_兩位數」的骨骼由遊戲的次級物理驅動。
 
@@ -48,8 +49,8 @@ blender --background --python tools/blender/build_ao.py -- --draft
 
 | 素材 | 授權 | 用途 |
 |---|---|---|
-| MPFB 2.0.18 | GPLv3（只作為工具，未收入本專案） | 產生基礎網格與骨架 |
-| MakeHuman 系統素材包 | CC0 | 身體網格、皮膚細節 |
+| MPFB 2.0.18 | GPLv3（只作為工具，未收入本專案） | 產生骨架與量測用的基礎網格 |
+| SiroinoSotai v1.0（しろいの / Siroino Works） | CC0 1.0（標誌除外，本專案未使用標誌） | 脖子以下的身體網格、權重與法線貼圖 |
 | VRoid `HairSample_Female.vrm` | CC0（檔案內嵌的授權欄位） | 頭部網格、睫毛與眼線遮罩、髮束形狀與髮絲紋理 |
 | `images/` 的設定圖 | 本專案 | 五官位置、臉部與腹部色彩 |
 
@@ -59,4 +60,10 @@ blender --background --python tools/blender/build_ao.py -- --draft
 
 ```bash
 blender --background --python tools/blender/extract_head.py -- HairSample_Female.glb
+```
+
+身體取自 [SiroinoSotai](https://booth.pm/ja/items/8268676) 的 `SiroinoSotai_1.0.zip`，SHA-256 為 `c4ec2093659a75ca0c69ff18bed15ccd5f9d1a87136eded2d6c47bed63321c0a`。`assets/` 只收錄網格、權重與縮小的法線貼圖。要重新擷取時，解壓縮後執行：
+
+```bash
+blender --background --disable-autoexec SiroinoSotai.blend --python tools/blender/extract_body.py -- SiroinoSotaiNormal_PC_2k.png
 ```

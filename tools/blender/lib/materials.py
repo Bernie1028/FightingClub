@@ -54,8 +54,15 @@ class Nodes:
         return node.outputs["Result"]
 
 
-def _bump(nodes, height, strength, distance):
+def _bump(nodes, height, strength, distance, under=None):
+    """`under` is a tangent space normal picture the bumps are added to."""
     bump = nodes.new("ShaderNodeBump")
+    if under:
+        picture, normal = nodes.new("ShaderNodeTexImage"), nodes.new("ShaderNodeNormalMap")
+        picture.image = bpy.data.images.load(under)
+        picture.image.colorspace_settings.name = "Non-Color"
+        nodes.link(picture.outputs["Color"], normal.inputs["Color"])
+        nodes.link(normal.outputs["Normal"], bump.inputs["Normal"])
     bump.inputs["Strength"].default_value = strength
     bump.inputs["Distance"].default_value = distance
     nodes.link(height, bump.inputs["Height"])
@@ -163,11 +170,12 @@ def strand_image():
     return image
 
 
-def skin(name, path):
+def skin(name, path, normal):
     """Finished skin texture with pores; roughness stays between 0.45 and 0.52."""
     material = bpy.data.materials.new(name)
     n = Nodes(material)
     texture = n.new("ShaderNodeTexImage")
+    texture.name = "SkinColor"
     texture.image = bpy.data.images.load(path)
     n.link(texture.outputs["Color"], n.bsdf.inputs["Base Color"])
     n.set("Subsurface Weight", 0.06)
@@ -175,6 +183,6 @@ def skin(name, path):
     pores = n.new("ShaderNodeTexNoise", Scale=420.0, Detail=2.0)
     n.link(coords.outputs["Object"], pores.inputs["Vector"])
     _rough(n, pores.outputs["Fac"], 0.45, 0.52)
-    _bump(n, pores.outputs["Fac"], 0.12, 0.0004)
+    _bump(n, pores.outputs["Fac"], 0.12, 0.0004, normal)
     material["kind"] = "skin"
     return material

@@ -14,8 +14,17 @@ from lib.cloth import garment, profile  # noqa: E402
 from lib.fit import Sections, Skull  # noqa: E402
 
 NAME = "ao_kannazuki"
-SKIN = ("young_asian_female", "young_lightskinned_female_diffuse3.png")
-BODY = {"height": 1.62,
+# How the anime body is fitted; the numbers come from the outlines on the design sheet.
+ANIME = {
+    "shape": {"Nail_Off": 1.0, "All_M": 0.5, "Breasts_L": 0.38},
+    "size": 1.29, "neck": 1.372, "neck_fade": 0.1, "neck_reach": 0.085,
+    # Hip and shoulder joint: height in the source, height here.
+    "levels": [(0.661, 0.844), (0.983, 1.276)],
+    # Height, then scale sideways and in depth, and shift in depth.
+    "torso": [(0.8, 1.16, 1.5, 0.0), (0.95, 1.3, 1.4, 0.0), (1.05, 1.36, 1.4, 0.002), (1.2, 1.42, 1.55, -0.005), (1.28, 1.52, 1.6, -0.012), (1.33, 1.66, 1.65, -0.012), (1.4, 1.66, 1.65, -0.012)],
+    "widths": {"UpperLeg": 1.38, "LowerLeg": 1.34, "UpperArm": 1.4, "LowerArm": 1.36},
+}
+BODY = {"height": 1.62, "anime": ANIME,
  "macro": {"gender": 0.0,
            "age": 0.45,
            "muscle": 0.58,
@@ -46,7 +55,9 @@ HAIR = {
     "tail": [(0, 0, 0), (0, 0.05, 0.022), (0, 0.11, -0.03), (0, 0.145, -0.16), (0, 0.15, -0.32), (0, 0.175, -0.5)],
     "tail_locks": 34, "tail_radius": 0.042,
 }
-HEM, COLLAR_SEAM = 1.106, 1.372
+HEM = 1.106
+# Where the standing collar meets the top, its height, and how much it rises toward the nape.
+COLLAR_SEAM, COLLAR_HEIGHT, COLLAR_TILT = 1.368, 0.052, 0.34
 
 
 def palette():
@@ -82,7 +93,7 @@ def armhole(p):
 
 
 def top_field(p):
-    return np.minimum.reduce([p[:, 2] - HEM, armhole(p), COLLAR_SEAM + 0.01 - p[:, 2], keyhole(p)])
+    return np.minimum.reduce([p[:, 2] - HEM, armhole(p), 0.006 - collar_base(p), keyhole(p)])
 
 
 def shorts_field(rig):
@@ -105,7 +116,9 @@ def shorts_field(rig):
 # --- parts ---------------------------------------------------------------------
 
 def build_top(base, tree, sections, body, m):
-    parts = [garment(base, tree, top_field, "Top", m["silk"], offset=0.004, smoothing=8)]
+    draped = cloth.drape(base, HEM, (1.17, 1.25), 0.008)
+    parts = [garment(draped, tree, top_field, "Top", m["silk"], offset=0.004, smoothing=12)]
+    cloth.bpy.data.objects.remove(draped)
     edge = lambda p: np.minimum(armhole(p), keyhole(p))
     in_front = lambda p: np.where(p[:, 1] < 0, 1.0, -1.0)
     seam = lambda p: np.abs(p[:, 0]) - profile(p[:, 2], [(1.12, 0.062), (1.2, 0.088), (1.3, 0.104)])
@@ -122,39 +135,50 @@ def build_top(base, tree, sections, body, m):
         lift = 0.0008 if name == "TopSeam" else 0.0012
         parts.append(gear.overlay(shell, field, name, m["navy"], lift=lift, thickness=0.0016))
     parts += build_collar(sections, m)
+    for part in parts:
+        cloth.level_hem(part, HEM - 0.001)
     gear.bind_all(parts, body)
     return parts
 
 
+def collar_base(p):
+    """Height above the plane the collar stands on, which rises toward the nape."""
+    return p[:, 2] - COLLAR_SEAM - COLLAR_TILT * p[:, 1]
+
+
+def notch_edge(rings, half, s):
+    """Where the collar's rings meet the notch on one side, from the seam up."""
+    edge = []
+    for ring in rings:
+        front = ring[(ring[:, 1] < -0.02) & (ring[:, 0] * s > -0.012)]
+        front = front[np.argsort(front[:, 0] * s)]
+        gap = front[:, 0] * s - half(front)
+        i = np.argmax(gap > 0)
+        t = gap[i] / (gap[i] - gap[i - 1])
+        edge.append(front[i] + (front[i - 1] - front[i]) * t)
+    return np.array(edge)
+
+
 def build_collar(sections, m):
-    """Standing collar with a small notch at the throat."""
-    rings = []
-    for t in np.linspace(0, 1, 7):
-        z = COLLAR_SEAM - 0.004 + 0.052 * t
-        centre = (0, 0, z)
-        v = (0, 1, 0.34)
-        rings.append(sections.ring(centre, (1, 0, 0), v, 0.0065 + 0.004 * t, 72, keep=lambda p: np.hypot(p[:, 0], p[:, 1]) < 0.105))
-    tube = shapes.loft("CollarTube", gear.smooth_rings(rings), m["silk"])
-    low = rings[0][:, 2].min()
-
-    def field(p):
-        notch = np.abs(p[:, 0]) - np.maximum(0, p[:, 2] - low - 0.02) * 0.42 - 0.0015
-        return np.where(p[:, 1] < -0.02, notch, 1.0)
-
-    top_line = np.array(rings[-1])
-    collar = cloth.cut(tube, field, "Collar")
+    """Standing collar with a small notch at the throat, piped along its whole free edge."""
+    keep = lambda p: np.hypot(p[:, 0], p[:, 1]) < 0.105
+    ring = lambda t, offset: sections.ring((0, 0, COLLAR_SEAM + COLLAR_HEIGHT * t), (1, 0, 0), (0, 1, COLLAR_TILT), offset, 96, keep=keep)
+    rings = gear.smooth_rings([ring(t, 0.0085 + 0.0025 * t) for t in np.linspace(0, 1, 7)])
+    half = lambda p: np.maximum(0, collar_base(p) - 0.016) * 0.42 + 0.0015
+    tube = shapes.loft("CollarTube", rings, m["silk"])
+    collar = cloth.cut(tube, lambda p: np.where(p[:, 1] < -0.02, np.abs(p[:, 0]) - half(p), 1.0), "Collar")
     cloth.thicken(collar, 0.003)
     cloth.finish(collar, m["silk"])
-    order = np.argsort(np.arctan2(top_line[:, 0], top_line[:, 1]))
-    rim = [p for p in top_line[order] if not (p[1] < -0.02 and abs(p[0]) < (p[2] - low - 0.02) * 0.42 + 0.002)]
-    parts = [collar, shapes.tube("CollarRim", rim, 0.0036, m["navy"], count=70)]
-    for s in (1, -1):
-        edge = [p for p in (rim[0], rim[-1]) if p[0] * s > 0][0]
-        base = np.array([0.003 * s, rings[0][:, 1].min() - 0.002, low + 0.004])
-        parts.append(shapes.tube(f"CollarEdge{s}", [edge, (edge + base) / 2 + [0, -0.001, 0], base], 0.0036, m["navy"], count=8))
     cloth.bpy.data.objects.remove(tube)
-    parts += build_clasp(base, m)
-    return parts
+    left, right = (notch_edge(rings, half, s) for s in (1, -1))
+    top = rings[-1]
+    top = top[(top[:, 1] > -0.02) | (np.abs(top[:, 0]) > half(top) + 0.003)]
+    # From the notch's left side round the nape to the right one.
+    top = top[np.argsort(-np.arctan2(top[:, 0], top[:, 1]))]
+    outward = lambda p: p + np.column_stack([p[:, 0], p[:, 1], np.zeros(len(p))]) * 0.03
+    piping = shapes.tube("CollarRim", outward(np.vstack([left, top, right[::-1]])), 0.0034, m["navy"], count=130)
+    seam = shapes.tube("CollarSeam", ring(0, 0.009), 0.0016, m["silk"], closed=True)
+    return [collar, piping, seam] + build_clasp((left[0] + right[0]) / 2 + [0, -0.004, 0.003], m)
 
 
 def build_clasp(at, m):
@@ -171,7 +195,7 @@ def build_lower(base, tree, sections, body, rig, m):
     field = shorts_field(rig)
     shorts = garment(base, tree, field, "Shorts", m["silk"], offset=0.0035, smoothing=4)
     trim = gear.overlay(shorts, [lambda p: 0.011 - field(p), lambda p: 1.004 - p[:, 2]], "ShortsTrim", m["navy"])
-    sash = gear.belt(sections, "Sash", (1.0, 1.06, 9), 0.011, m["white"], ripple=0.0022)
+    sash = gear.belt(sections, "Sash", (0.99, 1.06, 10), 0.0155, m["white"], ripple=0.0022)
     gear.bind_all([shorts, trim, sash], body)
     parts = [shorts, trim, sash]
     parts += build_panels(sections, rig, m)
@@ -336,7 +360,7 @@ def main():
     arms_axes = [gear.Forearm(rig, side) for side, _ in gear.SIDES]
     bracer = lambda p: np.maximum.reduce([np.minimum.reduce([a.along(p) - a.length * 0.2, 0.07 - a.distance(p), a.length * 0.98 - a.along(p)]) for a in arms_axes])
     covered = [top_field, shorts, *glove_fields, bracer, lambda p: 0.222 - p[:, 2], lambda p: np.minimum(p[:, 2] - 1.0, 1.06 - p[:, 2]) - np.where(np.abs(p[:, 0]) < 0.24, 0, 1)]
-    faces = face.finish_head(body, NAME, head, SKIN, covered, skull)
+    faces = face.finish_head(body, NAME, head, covered, skull)
     cloth.bpy.data.objects.remove(base)
     export.finish(NAME, rig, body, parts, hair_parts, faces)
 

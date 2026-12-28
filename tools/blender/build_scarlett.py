@@ -14,8 +14,17 @@ from lib.cloth import garment, profile  # noqa: E402
 from lib.fit import Sections, Skull  # noqa: E402
 
 NAME = "scarlett_walker"
-SKIN = ("young_caucasian_female", "young_lightskinned_female_diffuse.png")
-BODY = {"height": 1.73,
+# How the anime body is fitted; the numbers come from the outlines on the design sheet.
+ANIME = {
+    "shape": {"Nail_Off": 1.0, "All_M": 0.5, "Breasts_L": 0.38},
+    "size": 1.38, "neck": 1.466, "neck_fade": 0.1, "neck_reach": 0.125,
+    # Hip and shoulder joint: height in the source, height here.
+    "levels": [(0.661, 0.905), (0.983, 1.363)],
+    # Height, then scale sideways and in depth, and shift in depth.
+    "torso": [(0.855, 1.12, 1.75, 0.0), (1.0, 1.38, 1.6, 0.0), (1.12, 1.5, 1.7, 0.002), (1.2, 1.54, 1.72, 0.0), (1.28, 1.66, 1.75, -0.003), (1.37, 1.68, 1.9, -0.008), (1.415, 1.95, 1.95, -0.012), (1.44, 2.2, 2.05, -0.012), (1.5, 2.2, 2.05, -0.012)],
+    "widths": {"UpperLeg": (1.34, 1.52), "LowerLeg": 1.45, "UpperArm": 1.52, "LowerArm": 1.48},
+}
+BODY = {"height": 1.73, "anime": ANIME,
  "macro": {"gender": 0.0,
            "age": 0.5,
            "muscle": 0.75,
@@ -66,7 +75,7 @@ def palette():
 # --- cut lines -----------------------------------------------------------------
 
 def neckline(p):
-    front = profile(np.abs(p[:, 0]), [(0, 1.315), (0.03, 1.322), (0.052, 1.345), (0.066, 1.385), (0.074, 1.42)]) - p[:, 2]
+    front = 1.314 + 0.07 * (np.abs(p[:, 0]) / 0.066) ** 5 - p[:, 2]
     back = 1.275 - p[:, 2]
     blend = gear.smoothstep(p[:, 1], -0.03, 0.03)
     return front * (1 - blend) + back * blend
@@ -96,10 +105,13 @@ def shorts_field(rig):
 # --- parts ---------------------------------------------------------------------
 
 def build_top(base, tree, sections, body, m):
-    top = garment(base, tree, top_field, "Top", m["black"], offset=0.004, smoothing=8)
+    draped = cloth.drape(base, HEM, (1.24, 1.34), 0.004)
+    top = garment(draped, tree, top_field, "Top", m["black"], offset=0.004, smoothing=20)
+    cloth.bpy.data.objects.remove(draped)
     side = lambda p: np.where(p[:, 1] < 0.0, 1.0, -1.0)
     inner = lambda p: np.abs(p[:, 0]) - profile(p[:, 2], [(1.20, 0.026), (1.26, 0.03), (1.34, 0.046), (1.39, 0.06)])
-    outer = lambda p: profile(p[:, 2], [(1.20, 0.1), (1.25, 0.122), (1.30, 0.13), (1.34, 0.118), (1.39, 0.1)]) - np.abs(p[:, 0])
+    # Measured as an angle round the body, which stays an even line over the curve of the chest.
+    outer = lambda p: 0.1 * (np.radians(profile(p[:, 2], [(1.20, 44), (1.25, 52), (1.30, 56), (1.34, 58), (1.39, 62)])) - np.arctan2(np.abs(p[:, 0]), -p[:, 1]))
     back_panel = lambda p: 0.045 - np.abs(np.abs(p[:, 0]) - 0.1)
     above_band = lambda p: p[:, 2] - HEM - 0.03
     parts = [top]
@@ -107,6 +119,8 @@ def build_top(base, tree, sections, body, m):
     parts.append(gear.overlay(top, [lambda p: p[:, 1] - 0.03, above_band, back_panel], "TopBack", m["red"], lift=0.0004, thickness=0.0012))
     parts.append(gear.overlay(top, [lambda p: HEM + 0.029 - p[:, 2]], "TopBand", m["rib"], lift=0.0012, thickness=0.0022))
     parts.append(gear.overlay(top, [lambda p: 0.0055 - np.minimum(neckline(p), armhole(p))], "TopEdge", m["black"], lift=0.0012, thickness=0.0018))
+    for part in parts:
+        cloth.level_hem(part, HEM - 0.001)
     gear.bind_all(parts, body)
     return parts + build_straps(tree, body, m)
 
@@ -123,10 +137,10 @@ def build_straps(tree, body, m):
     """Halter straps from the cups round the back of the neck, with buckles."""
     parts = []
     for s in (1, -1):
-        guide = [((0.077, -0.05, 1.37), (0, -1, 0.1)), ((0.073, -0.04, 1.42), (0, -1, 0.6)), ((0.066, -0.01, 1.45), (0.2, -0.4, 1)),
-                 ((0.056, 0.03, 1.46), (0.5, 0.3, 1)), ((0.03, 0.05, 1.475), (0.3, 1, 0.2)), ((0, 0.05, 1.48), (0, 1, 0.1))]
+        guide = [((0.077, -0.05, 1.37), (0, -1, 0.1)), ((0.071, -0.04, 1.41), (0, -1, 0.6)), ((0.058, -0.01, 1.43), (0.3, -0.3, 1)),
+                 ((0.046, 0.025, 1.445), (0.8, 0.5, 0.6)), ((0.024, 0.05, 1.452), (0.3, 1, 0.2)), ((0, 0.05, 1.454), (0, 1, 0.1))]
         path = [surface(tree, (x * s, y, z), (dx * s, dy, dz), 0.005) for (x, y, z), (dx, dy, dz) in guide]
-        across = lambda t, s=s: np.array([1.0, 0.25 * s, 0.0]) * (1 - t) + np.array([0.1 * s, 0.0, 1.0]) * t
+        across = lambda t, s=s: np.array([1.0, 0.25 * s, 0.0]) * (1 - t) + np.array([0.0, 0.0, 1.0]) * t
         parts.append(shapes.strip(f"Strap{s}", path, [0.024, 0.022, 0.02, 0.019, 0.019], across, m["red"], rows=24, columns=3, thickness=0.0032))
         tab = [surface(tree, (x * s, -0.05, z), (0, -1, 0.1), 0.0105) for x, z in ((0.082, 1.338), (0.079, 1.36), (0.077, 1.382))]
         parts.append(shapes.strip(f"StrapTab{s}", tab, [0.018, 0.027, 0.027], (1, 0, 0), m["black"], rows=8, columns=3, thickness=0.0035))
@@ -142,7 +156,7 @@ def build_straps(tree, body, m):
 
 def build_shorts(base, tree, sections, body, rig, m):
     field = shorts_field(rig)
-    shorts = garment(base, tree, field, "Shorts", m["black"], offset=0.0065, smoothing=10)
+    shorts = garment(base, tree, field, "Shorts", m["black"], offset=0.0065, smoothing=24)
     middle = np.mean(sections.ring((0, 0, 0.92), (1, 0, 0), (0, 1, 0), 0, 32, keep=lambda p: np.abs(p[:, 0]) < 0.24)[:, 1])
     outside = lambda p: np.abs(p[:, 0]) - 0.085
     lateral = lambda p: p[:, 1] - middle + 0.012
@@ -224,7 +238,7 @@ def build_boots(sections, body, rig, m):
             shoe,
             gear.sole(shoe, f"BootSole{side}", 0.021, 0.004, m["sole"]),
             gear.overlay(shoe, [lambda p: p[:, 2] - 0.292, lambda p: 0.3265 - p[:, 2]], f"BootCuff{side}", m["red"], lift=0.0022, thickness=0.0034, bevel=0.0012),
-            gear.overlay(shoe, [placket, facing, lambda p: 0.296 - p[:, 2], lambda p, l=front_line: l(p) - 0.0125, lambda p, l=front_line: 0.0275 - l(p)], f"BootFacing{side}", m["red"], lift=0.0008, thickness=0.002),
+            gear.overlay(shoe, [placket, facing, lambda p: p[:, 2] - 0.018, lambda p: 0.296 - p[:, 2], lambda p, l=front_line: l(p) - 0.0125, lambda p, l=front_line: 0.0275 - l(p)], f"BootFacing{side}", m["red"], lift=0.0008, thickness=0.002),
             gear.overlay(shoe, [lambda p, a=ahead: -0.012 - a(p), lambda p: 0.085 - p[:, 2], lambda p: p[:, 2] - 0.018], f"BootHeel{side}", m["red"], lift=0.0008, thickness=0.0018),
             gear.overlay(shoe, [lambda p: p[:, 2] - 0.018, *gear.stripe(lambda p, a=ahead, f=foot: a(p) - f.toe_reach + 0.055, 0.0018)], f"BootToeSeam{side}", m["rib"], lift=0.0004, thickness=0.0012, bevel=0),
         ]
@@ -303,7 +317,7 @@ def main():
     parts += build_headwear(skull, tie, m)
 
     covered = [top_field, shorts_field(rig), *glove_fields, lambda p: 0.322 - p[:, 2]]
-    faces = face.finish_head(body, NAME, head, SKIN, covered, skull)
+    faces = face.finish_head(body, NAME, head, covered, skull)
     cloth.bpy.data.objects.remove(base)
     export.finish(NAME, rig, body, parts, hair_parts, faces)
 

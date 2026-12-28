@@ -10,6 +10,10 @@ from .sheet import WORK_DIR
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")
 LUMA = np.array([0.3, 0.59, 0.11])
+# The faces are drawn paler and yellower than the limbs; this much of the limbs' hue is taken over.
+LIMB_HUE = 0.7
+# Painted muscles are only hinted at; the rest of the body carries no painted shading.
+TORSO_PAINT = 0.5
 
 
 def _sample(pixels, x, y):
@@ -102,7 +106,7 @@ def _paint_torso(texture, body, ref, drawing, tone):
     x, y = ref["torso_axis"] + points[:, 0] / ref["scale"], ref["sole"] - points[:, 2] / ref["scale"]
     even = _without_light(drawing, area, tone, reach=26.0, strength=0.9)
     # Hems cover the upper and lower border, so the paint may run a little under them.
-    mask = np.clip(_inside_distance(area, x, y) / 8, 0, 1) * np.clip((-normals[:, 1] - 0.1) / 0.5, 0, 1)
+    mask = np.clip(_inside_distance(area, x, y) / 8, 0, 1) * np.clip((-normals[:, 1] - 0.1) / 0.5, 0, 1) * TORSO_PAINT
     texture[rows, columns] = texture[rows, columns] * (1 - mask[:, None]) + _sample(even, x, y) * mask[:, None]
 
 
@@ -121,23 +125,27 @@ def _drawing(ref):
     return load_pixels(os.path.join(ROOT, ref["image"]))[..., :3]
 
 
-def skin_tone(ref, drawing):
-    """Even tone of the drawn face, used for the whole body so face and neck match."""
+def _lit_tone(drawing, polygon):
     ys, xs = np.mgrid[0:drawing.shape[0], 0:drawing.shape[1]]
-    area = _inside_distance(ref["skin_area"], xs.ravel() + 0.5, ys.ravel() + 0.5) > 4
+    area = _inside_distance(polygon, xs.ravel() + 0.5, ys.ravel() + 0.5) > 4
     colors = drawing.reshape(-1, 3)[area]
     luma = colors @ LUMA
     return np.median(colors[luma > np.percentile(luma, 35)], axis=0)
 
 
-def paint_body(body, name, skin_path):
-    """MakeHuman skin toned like the drawing, plus the painted midriff where the sheet shows one."""
+def skin_tone(ref, drawing):
+    """One tone for face and body, so the neck shows no seam: the face's brightness, the limbs' warmth."""
+    face, limb = _lit_tone(drawing, ref["skin_area"]), _lit_tone(drawing, ref["limb_area"])
+    warm = limb * (face @ LUMA) / (limb @ LUMA)
+    return np.clip(face * (1 - LIMB_HUE) + warm * LIMB_HUE, 0, 1)
+
+
+def paint_body(body, name, size=2048):
+    """Even skin in the drawing's tone, plus a hint of the painted midriff where the sheet shows one."""
     ref = FACES[name]
     drawing = _drawing(ref)
     tone = skin_tone(ref, drawing)
-    skin = load_pixels(skin_path)[::-1][..., :3]
-    detail = skin / np.median(skin[skin.sum(-1) > 0.6], axis=0)
-    texture = np.clip(tone * (1 + (detail - 1) * 0.42), 0, 1)
+    texture = np.tile(tone, (size, size, 1))
     if "torso_area" in ref:
         _paint_torso(texture, body, ref, drawing, tone)
     return _save_texture(f"{name}_skin", texture)

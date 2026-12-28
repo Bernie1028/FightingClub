@@ -8,7 +8,7 @@ from mathutils.bvhtree import BVHTree
 from .cloth import positions
 
 
-def _hull(points):
+def hull(points):
     pts = sorted(map(tuple, points))
     def half(seq):
         out = []
@@ -47,21 +47,21 @@ class Sections:
         if len(points) < 3:
             raise ValueError(f"No cross-section at {origin}")
         flat = np.stack([(points - origin) @ u, (points - origin) @ v], axis=1)
-        hull = _hull(flat)
-        centre = (hull.min(axis=0) + hull.max(axis=0)) / 2
+        outline = hull(flat)
+        centre = (outline.min(axis=0) + outline.max(axis=0)) / 2
         ring = []
         for k in range(count):
             angle = 2 * math.pi * k / count
             d = np.array([math.cos(angle), math.sin(angle)])
-            reach = _ray_to_hull(hull - centre, d) + (offset(angle) if callable(offset) else offset)
+            reach = ray_to_hull(outline - centre, d) + (offset(angle) if callable(offset) else offset)
             p = centre + d * reach
             ring.append(origin + u * p[0] + v * p[1])
         return np.array(ring)
 
 
-def _ray_to_hull(hull, d):
+def ray_to_hull(outline, d):
     best = 0.0
-    for p, q in zip(hull, np.roll(hull, -1, axis=0)):
+    for p, q in zip(outline, np.roll(outline, -1, axis=0)):
         e = q - p
         det = d[0] * -e[1] + e[0] * d[1]
         if abs(det) < 1e-12:

@@ -3,8 +3,8 @@ import math
 
 import numpy as np
 
-from .cloth import bind_like, bind_rigid, cut, finish, inflate, thicken
-from .fit import smooth_rings
+from .cloth import bind_like, bind_rigid, cut, finish, inflate, positions, set_positions, thicken
+from .fit import hull, ray_to_hull, smooth_rings
 from .shapes import loft, mesh_object, recalculate_normals
 
 SIDES = (("Left", 1), ("Right", -1))
@@ -139,6 +139,8 @@ def glove_field(rig, arm, wrist_from, finger_reach, thumb_reach):
 
 # Height where the cuts start turning from the shin to the foot.
 BEND = 0.085
+# Up to this height the shoe counts for the outline of its sole.
+SOLE_REACH = 0.04
 
 
 class Foot:
@@ -218,14 +220,20 @@ def boot(rings, name, material, lining=0.018):
 
 
 def sole(boot_object, name, height, grow, material):
+    """Reaches `grow` past the widest outline of the shoe above it, so no toe hangs over."""
     obj = cut(boot_object, lambda p: height - p[:, 2], name)
-    co = np.array([v.co for v in obj.data.vertices])
-    centre = co.mean(axis=0)
-    away = co - centre
-    away[:, 2] = 0
-    away /= np.maximum(1e-6, np.linalg.norm(away, axis=1))[:, None]
-    from .cloth import set_positions
-    set_positions(obj.data, co + away * grow)
+    co, shoe = positions(obj.data), positions(boot_object.data)
+    centre = co[:, :2].mean(axis=0)
+    away = co[:, :2] - centre
+    distance = np.maximum(1e-6, np.linalg.norm(away, axis=1))[:, None]
+    away = away / distance
+    wide = hull(shoe[shoe[:, 2] < SOLE_REACH][:, :2]) - centre
+    ground = co[:, 2] < co[:, 2].min() + 0.002
+    # The walking surface is narrower than the shoe, so each layer has its own outline.
+    edges = {low: hull(co[ground if low else slice(None)][:, :2]) - centre for low in (True, False)}
+    ratio = np.array([ray_to_hull(wide, d) / max(1e-6, ray_to_hull(edges[bool(low)], d)) for d, low in zip(away, ground)])[:, None]
+    spread = centre + away * (distance * np.maximum(1, ratio) + grow)
+    set_positions(obj.data, np.column_stack([spread, co[:, 2]]))
     thicken(obj, 0.0015, 0)
     return finish(obj, material)
 

@@ -166,7 +166,7 @@ def bake_skin(body, name):
     """Colour, pores and roughness of the skin that is really visible; the rest becomes one flat tone."""
     from .face_paint import covered_texels
     maps = bake_channels(body, f"{name}_skin", channels=("orm", "normal"), size=ATLAS // 2)
-    source = next(n.image for n in body.active_material.node_tree.nodes if n.type == "TEX_IMAGE")
+    source = body.active_material.node_tree.nodes["SkinColor"].image
     size = source.size[0]
     pixels = np.empty(size * size * 4, dtype=np.float32)
     source.pixels.foreach_get(pixels)

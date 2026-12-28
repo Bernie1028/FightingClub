@@ -5,7 +5,7 @@
 ## 第一次設定
 
 1. 安裝 Blender 5.3，並讓 `blender` 可以在終端機執行。
-2. 安裝 [MPFB](https://static.makehumancommunity.org/mpfb.html) 2.0.18 擴充套件，再用它載入素材包 `makehuman_system_assets_cc0.zip`。
+2. 安裝 [MPFB](https://static.makehumancommunity.org/mpfb.html) 2.0.18 擴充套件。不需要另外下載 MakeHuman 素材包。
 3. 準備有 Pillow 的 `python3`。
 
 用 `check_env.py` 檢查環境：

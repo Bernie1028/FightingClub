@@ -107,6 +107,7 @@ export function strand(points: readonly THREE.Vector3[], radius: number, flatten
   const curve = new THREE.CatmullRomCurve3([...points]);
   const geometry = new THREE.TubeGeometry(curve, 14, 1, 7, false);
   const position = geometry.getAttribute('position') as THREE.BufferAttribute;
+  const uv = geometry.getAttribute('uv') as THREE.BufferAttribute;
   const frames = curve.computeFrenetFrames(14, false);
   const p = new THREE.Vector3();
   const centre = new THREE.Vector3();
@@ -123,6 +124,7 @@ export function strand(points: readonly THREE.Vector3[], radius: number, flatten
         .addScaledVector(frames.normals[i]!, n * width * flatten)
         .addScaledVector(frames.binormals[i]!, b * width);
       position.setXYZ(id, p.x, p.y, p.z);
+      uv.setXY(id, j / 7, 1 - t);
     }
   }
   geometry.computeVertexNormals();

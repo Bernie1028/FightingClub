@@ -1,158 +1,126 @@
-/** Renderer, lights, fog, environment map and post-processing. */
+/** Renderer, camera, lights and resolution. Post-processing lives in PostFx. */
 import * as THREE from 'three';
-import { EffectComposer } from 'three/addons/postprocessing/EffectComposer.js';
-import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
-import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
-import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
-import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { ResolutionGovernor } from '../core/ResolutionGovernor';
 import type { StageJson } from '../engine/types';
+import { createEnvironment } from './environment';
+import { MOON_COLOR, UNREFLECTED_LAYER } from './lightPalette';
+import { PostFx } from './PostFx';
+import { pixelRatioFor, type Quality, QUALITY_PROFILES } from './quality';
 import { MOONLIGHT_DIRECTION } from './stage/backdrop';
 
-export type Quality = 'low' | 'high';
-
-const SHADOW_RANGE = 6.5;
-/** Upper bound on shaded pixels, so large high-DPI windows still reach 60 FPS. */
-const PIXEL_BUDGET: Readonly<Record<Quality, number>> = { high: 2_100_000, low: 1_000_000 };
-
-/** Subtle vignette, plus the red/white pulse used for big hits. */
-const FINISH_SHADER = {
-  uniforms: {
-    tDiffuse: { value: null as THREE.Texture | null },
-    flash: { value: new THREE.Color(0, 0, 0) },
-    split: { value: 0 },
-  },
-  vertexShader: `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
-  fragmentShader: `
-    uniform sampler2D tDiffuse; uniform vec3 flash; uniform float split; varying vec2 vUv;
-    void main() {
-      vec2 d = vUv - 0.5;
-      vec3 c = vec3(texture2D(tDiffuse, vUv + d * split).r, texture2D(tDiffuse, vUv).g, texture2D(tDiffuse, vUv - d * split).b);
-      c *= 1.0 - smoothstep(0.35, 0.95, length(d)) * 0.6;
-      gl_FragColor = vec4(c + flash, 1.0);
-    }`,
-};
+/** Half-width of the area covered by the shadow map; tight, so contact shadows stay crisp. */
+const SHADOW_RANGE = 5.4;
+const KEY_DISTANCE = 18;
 
 export class SceneManager {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.PerspectiveCamera(38, 16 / 9, 0.1, 420);
-  private readonly composer: EffectComposer;
-  private readonly bloom: UnrealBloomPass;
-  private readonly finish: ShaderPass;
+  readonly post: PostFx;
+  private readonly environment: THREE.WebGLRenderTarget;
   private readonly key: THREE.DirectionalLight;
   private readonly fill: THREE.DirectionalLight;
-  private readonly keyOffset = MOONLIGHT_DIRECTION.clone().multiplyScalar(18);
+  private readonly back: THREE.DirectionalLight;
+  private readonly keyRight = new THREE.Vector3();
+  private readonly keyUp = new THREE.Vector3();
+  private readonly offset = new THREE.Vector3();
   private quality: Quality = 'high';
   private readonly governor = new ResolutionGovernor();
   /** Called with the drawing-buffer height whenever it changes. */
   onResize: (pixelHeight: number) => void = () => {};
-  private pulse = 0;
-  private readonly pulseColor = new THREE.Color();
 
   constructor(private readonly container: HTMLElement, stage: StageJson) {
     this.renderer = new THREE.WebGLRenderer({ antialias: false, powerPreference: 'high-performance' });
-    this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFShadowMap;
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.25;
+    this.renderer.shadowMap.enabled = true;
+    // PCFShadowMap is the soft, filtered variant since three r182.
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     container.appendChild(this.renderer.domElement);
+    this.camera.layers.enable(UNREFLECTED_LAYER);
 
     const { lighting } = stage;
-    this.scene.fog = new THREE.FogExp2(lighting.fogColor, 0.0125);
+    this.scene.fog = new THREE.FogExp2(lighting.fogColor, 0.0145);
     this.scene.background = new THREE.Color(lighting.fogColor);
-    this.key = new THREE.DirectionalLight(lighting.keyLightColor, lighting.keyLightIntensity * 1.9);
-    this.key.castShadow = true;
-    const shadow = this.key.shadow;
-    shadow.mapSize.set(2048, 2048);
-    shadow.bias = -0.0004;
-    shadow.normalBias = 0.02;
-    shadow.radius = 3;
-    Object.assign(shadow.camera, { left: -SHADOW_RANGE, right: SHADOW_RANGE, top: SHADOW_RANGE, bottom: -SHADOW_RANGE, near: 1, far: 42 });
-    // Camera-side fill keeps faces readable against the moonlight.
-    this.fill = new THREE.DirectionalLight('#ffd9c2', 1.05);
-    const sky = new THREE.HemisphereLight('#5f86bd', '#3a1d18', 0.95);
-    this.scene.add(this.key, this.key.target, this.fill, this.fill.target, sky);
-    this.scene.environment = this.buildEnvironment(lighting.keyLightColor, lighting.lanternAccentColor);
-    this.scene.environmentIntensity = 0.55;
-
-    this.composer = new EffectComposer(this.renderer, new THREE.WebGLRenderTarget(1, 1, { samples: 4, type: THREE.HalfFloatType }));
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(1, 1), 0.42, 0.55, 0.88);
-    this.finish = new ShaderPass(FINISH_SHADER);
-    this.composer.addPass(new RenderPass(this.scene, this.camera));
-    this.composer.addPass(this.bloom);
-    this.composer.addPass(new OutputPass());
-    this.composer.addPass(this.finish);
-    this.resize();
+    this.key = this.createKeyLight(MOON_COLOR, lighting.keyLightIntensity);
+    // Camera-side fill keeps faces readable; the back light separates fighters from the night.
+    this.fill = new THREE.DirectionalLight('#ffd2b8', 0.72);
+    this.back = new THREE.DirectionalLight('#7fb0ff', 1.5);
+    const sky = new THREE.HemisphereLight('#5b83c0', '#2e1512', 0.62);
+    this.scene.add(this.key, this.key.target, this.fill, this.fill.target, this.back, this.back.target, sky);
+    this.environment = createEnvironment(this.renderer);
+    this.scene.environment = this.environment.texture;
+    this.scene.environmentIntensity = 0.75;
+    this.post = new PostFx(this.renderer, this.scene, this.camera);
+    this.setQuality(this.quality);
   }
 
-  /** Tiny night scene baked into an environment map for wet wood, brass and leather. */
-  private buildEnvironment(moon: string, lantern: string): THREE.Texture {
-    const scene = new THREE.Scene();
-    scene.background = new THREE.Color('#0d1626');
-    const panel = (color: string, intensity: number, w: number, h: number, position: THREE.Vector3): void => {
-      const m = new THREE.Mesh(
-        new THREE.PlaneGeometry(w, h),
-        new THREE.MeshBasicMaterial({ color: new THREE.Color(color).multiplyScalar(intensity), side: THREE.DoubleSide }),
-      );
-      m.position.copy(position);
-      m.lookAt(0, 0, 0);
-      scene.add(m);
-    };
-    panel(moon, 9, 5, 5, new THREE.Vector3(-6, 8, -9));
-    panel('#5c7ba8', 1.2, 14, 7, new THREE.Vector3(0, 9, 6));
-    panel(lantern, 5, 2, 3, new THREE.Vector3(-9, 1, 3));
-    panel(lantern, 4, 2, 3, new THREE.Vector3(9, 1, -2));
-    const generator = new THREE.PMREMGenerator(this.renderer);
-    const { texture } = generator.fromScene(scene, 0.03);
-    generator.dispose();
-    return texture;
+  private createKeyLight(color: string, intensity: number): THREE.DirectionalLight {
+    const key = new THREE.DirectionalLight(color, intensity * 2.1);
+    key.castShadow = true;
+    const { shadow } = key;
+    shadow.bias = -0.0003;
+    shadow.normalBias = 0.018;
+    shadow.radius = 2.4;
+    Object.assign(shadow.camera, { left: -SHADOW_RANGE, right: SHADOW_RANGE, top: SHADOW_RANGE, bottom: -SHADOW_RANGE, near: 1, far: 34 });
+    this.keyRight.set(0, 1, 0).cross(MOONLIGHT_DIRECTION).normalize();
+    this.keyUp.crossVectors(MOONLIGHT_DIRECTION, this.keyRight);
+    return key;
   }
 
   setQuality(quality: Quality): void {
     this.quality = quality;
     this.governor.reset();
-    this.bloom.enabled = quality === 'high';
-    this.renderer.shadowMap.enabled = quality === 'high';
-    this.key.castShadow = quality === 'high';
+    const profile = QUALITY_PROFILES[quality];
+    this.post.setQuality(profile);
+    const { shadow } = this.key;
+    if (shadow.mapSize.x !== profile.shadowMapSize) {
+      shadow.mapSize.setScalar(profile.shadowMapSize);
+      shadow.map?.dispose();
+      shadow.map = null;
+    }
     this.resize();
   }
 
   resize(): void {
     const width = Math.max(1, this.container.clientWidth);
     const height = Math.max(1, this.container.clientHeight);
-    const budget = Math.sqrt(PIXEL_BUDGET[this.quality] / (width * height));
-    const ratio = Math.min(window.devicePixelRatio, this.quality === 'high' ? 1.5 : 1, budget) * this.governor.scale;
+    const ratio = pixelRatioFor(QUALITY_PROFILES[this.quality], width, height, window.devicePixelRatio) * this.governor.scale;
     this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(width, height);
-    this.composer.setPixelRatio(ratio);
-    this.composer.setSize(width, height);
+    this.post.setSize(width, height, ratio);
     this.camera.aspect = width / height;
     this.camera.updateProjectionMatrix();
     this.onResize(this.renderer.domElement.height);
   }
 
-  /** Full-screen colour pulse with a touch of chromatic split. */
-  flash(color: THREE.ColorRepresentation, amount: number): void {
-    this.pulse = Math.max(this.pulse, amount);
-    this.pulseColor.set(color);
+  /** Move the shadow map in whole texels, otherwise shadow edges crawl with the camera. */
+  private aimKeyLight(focus: THREE.Vector3): void {
+    const texel = (SHADOW_RANGE * 2) / this.key.shadow.mapSize.x;
+    const { target } = this.key;
+    target.position.copy(focus);
+    for (const axis of [this.keyRight, this.keyUp]) {
+      const along = focus.dot(axis);
+      target.position.addScaledVector(axis, Math.round(along / texel) * texel - along);
+    }
+    this.key.position.copy(target.position).addScaledVector(MOONLIGHT_DIRECTION, KEY_DISTANCE);
   }
 
-  render(focus: THREE.Vector3, delta: number): void {
-    this.key.target.position.copy(focus);
-    this.key.position.copy(focus).add(this.keyOffset);
+  render(focus: THREE.Vector3, delta: number, exposure = 1): void {
+    this.aimKeyLight(focus);
+    const { position } = this.camera;
     this.fill.target.position.copy(focus);
-    this.fill.position.copy(this.camera.position).y += 1.6;
-    this.pulse = Math.max(0, this.pulse - delta * 3.2);
-    const uniforms = this.finish.uniforms as typeof FINISH_SHADER.uniforms;
-    uniforms.flash.value.copy(this.pulseColor).multiplyScalar(this.pulse * 0.32);
-    uniforms.split.value = this.pulse * 0.02;
+    this.fill.position.copy(position).y += 1.6;
+    this.back.target.position.copy(focus);
+    this.offset.subVectors(focus, position).setY(0).normalize();
+    this.back.position.copy(focus).addScaledVector(this.offset, 6).y += 3.4;
     if (this.governor.sample(delta)) this.resize();
-    this.composer.render(delta);
+    this.post.render(delta, exposure);
   }
 
   dispose(): void {
-    this.composer.dispose();
+    this.post.dispose();
+    this.environment.dispose();
     this.renderer.dispose();
     this.renderer.domElement.remove();
   }

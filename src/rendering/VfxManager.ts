@@ -1,26 +1,21 @@
 /** Hit sparks, shockwaves, petals, splinters, dust and splashes, driven by engine events. */
 import * as THREE from 'three';
 import type { GameEvent, MatchState } from '../engine/types';
+import { ShockRings, SparkPool } from './impactFx';
 import { DebrisPool, PointPool } from './particles';
-import { petalShape } from './textures';
+import { type Quality, QUALITY_PROFILES } from './quality';
+import { petalShape, starBurst } from './textures';
 
-const PETALS = 240;
+const PETALS = QUALITY_PROFILES.high.petals;
 const PETAL_BOX = { x: 18, y: 7.5, z: 18 };
 const RINGS = 10;
+const RING_SCALE = 0.72;
 
 interface Petal {
   p: THREE.Vector3;
   phase: number;
   fall: number;
   spin: number;
-}
-
-interface Shockwave {
-  mesh: THREE.Mesh<THREE.RingGeometry, THREE.MeshBasicMaterial>;
-  age: number;
-  life: number;
-  size: number;
-  billboard: boolean;
 }
 
 const random = (min: number, max: number): number => min + Math.random() * (max - min);
@@ -39,12 +34,15 @@ const COLOR = {
 } as const;
 
 export class VfxManager {
-  private readonly glow = new PointPool(900, THREE.AdditiveBlending);
+  private readonly glow = new PointPool(320, THREE.AdditiveBlending);
+  private readonly stars = new PointPool(12, THREE.AdditiveBlending, starBurst());
+  private readonly sparks = new SparkPool(900);
+  private density = 1;
   private readonly smoke = new PointPool(260, THREE.NormalBlending);
   private readonly debris = new DebrisPool(220);
   private readonly petals: Petal[];
   private readonly petalMesh: THREE.InstancedMesh;
-  private readonly rings: Shockwave[];
+  private readonly rings = new ShockRings(RINGS);
   private readonly matrix = new THREE.Matrix4();
   private readonly petalWorld = new THREE.Vector3();
   private readonly quaternion = new THREE.Quaternion();
@@ -61,47 +59,46 @@ export class VfxManager {
       fall: random(0.25, 0.6),
       spin: random(0.6, 2.4),
     }));
-    this.rings = Array.from({ length: RINGS }, () => {
-      const material = new THREE.MeshBasicMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, fog: false });
-      const mesh = new THREE.Mesh(new THREE.RingGeometry(0.78, 1, 48), material);
-      mesh.visible = false;
-      scene.add(mesh);
-      return { mesh, age: 1, life: 0, size: 1, billboard: true };
-    });
-    scene.add(this.glow.points, this.smoke.points, this.debris.mesh, this.petalMesh);
+    scene.add(this.glow.points, this.stars.points, this.sparks.mesh, this.rings.group, this.smoke.points, this.debris.mesh, this.petalMesh);
   }
 
   setViewportHeight(pixels: number): void {
     this.glow.setViewportHeight(pixels);
+    this.stars.setViewportHeight(pixels);
     this.smoke.setViewportHeight(pixels);
+  }
+
+  setQuality(quality: Quality): void {
+    const { particles, petals } = QUALITY_PROFILES[quality];
+    this.density = particles;
+    this.petalMesh.count = petals;
+  }
+
+  private amount(count: number): number {
+    return Math.max(1, Math.round(count * this.density));
   }
 
   // --- emitters ------------------------------------------------------------
 
+  /** White-hot core, star flash and radial sparks. */
   private burst(at: THREE.Vector3, color: string, count: number, speed: number, size = 0.05): void {
     const base = new THREE.Color(color).multiplyScalar(2.2);
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < this.amount(count); i++) {
       const direction = new THREE.Vector3(random(-1, 1), random(-0.6, 1), random(-1, 1)).normalize();
-      this.glow.spawn({ position: at, velocity: direction.multiplyScalar(random(0.35, 1) * speed), color: base, size: random(0.5, 1.4) * size, life: random(0.18, 0.5), gravity: 7, drag: 3 });
+      this.sparks.spawn({ position: at, velocity: direction.multiplyScalar(random(0.4, 1.35) * speed), color: base, width: random(0.12, 0.3) * size, life: random(0.16, 0.52) });
     }
-    this.glow.spawn({ position: at, velocity: new THREE.Vector3(), color: base, size: 0.42 + size * 5, life: 0.13, grow: 1.7 });
-    this.glow.spawn({ position: at, velocity: new THREE.Vector3(), color: new THREE.Color('#ffffff').multiplyScalar(2), size: 0.2 + size * 2, life: 0.09, grow: 1.4 });
+    const still = new THREE.Vector3();
+    this.glow.spawn({ position: at, velocity: still, color: base, size: 0.3 + size * 5, life: 0.16, grow: 1.5, opacity: 0.3 });
+    this.stars.spawn({ position: at, velocity: still, color: new THREE.Color(color).lerp(new THREE.Color('#ffffff'), 0.65).multiplyScalar(2.4), size: 0.32 + size * 9, life: 0.12, grow: 1.35 });
   }
 
   private ring(at: THREE.Vector3, color: string, size: number, life: number, billboard = true): void {
-    const slot = this.rings.reduce((a, b) => (a.age / Math.max(a.life, 1e-3) >= b.age / Math.max(b.life, 1e-3) ? a : b));
-    slot.mesh.position.copy(at);
-    slot.mesh.material.color.set(color).multiplyScalar(1.7);
-    slot.mesh.visible = true;
-    // Camera-facing rings must not be sliced by nearby walls.
-    slot.mesh.material.depthTest = !billboard;
-    if (!billboard) slot.mesh.rotation.set(-Math.PI / 2, 0, 0);
-    Object.assign(slot, { age: 0, life, size, billboard });
+    this.rings.spawn(at, color, size * RING_SCALE, life, billboard);
   }
 
   private dust(at: THREE.Vector3, count: number, color: string, spread: number): void {
     const tint = new THREE.Color(color);
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < this.amount(count); i++) {
       const a = Math.random() * Math.PI * 2;
       const speed = random(0.4, 1) * spread;
       this.smoke.spawn({
@@ -115,7 +112,7 @@ export class VfxManager {
   /** Water kicked up from the damp boards. */
   splash(at: THREE.Vector3, count: number, power = 1): void {
     const color = new THREE.Color('#a9c9ee');
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < this.amount(count); i++) {
       const a = Math.random() * Math.PI * 2;
       const out = random(0.4, 1.5) * power;
       this.glow.spawn({ position: at, velocity: new THREE.Vector3(Math.cos(a) * out, random(0.8, 2.4) * power, Math.sin(a) * out), color, size: random(0.012, 0.03), life: random(0.25, 0.55), gravity: 9, opacity: 0.7, grow: 0.8 });
@@ -124,7 +121,7 @@ export class VfxManager {
 
   private shatter(at: THREE.Vector3, direction: THREE.Vector3, count: number, kind: 'wood' | 'stone', floor: number, size = 1): void {
     const palette = kind === 'wood' ? ['#6b3f29', '#8a5636', '#4a2a1c', '#a06a42'] : ['#555c66', '#3f4650', '#6a727c'];
-    for (let i = 0; i < count; i++) {
+    for (let i = 0; i < this.amount(count); i++) {
       const position = at.clone().add(new THREE.Vector3(random(-0.8, 0.8) * (1 - Math.abs(direction.x) * 0.8), random(-0.4, 0.5), random(-0.8, 0.8) * (1 - Math.abs(direction.z) * 0.8)));
       const velocity = direction.clone().multiplyScalar(random(1, 6)).add(new THREE.Vector3(random(-2, 2), random(1, 5), random(-2, 2)));
       const scale = kind === 'wood' ? new THREE.Vector3(random(0.03, 0.08), random(0.15, 0.6), random(0.03, 0.08)) : new THREE.Vector3(random(0.06, 0.24), random(0.05, 0.18), random(0.06, 0.24));
@@ -214,20 +211,14 @@ export class VfxManager {
     this.glow.update(delta);
     this.smoke.update(delta);
     this.debris.update(delta);
-    for (const ring of this.rings) {
-      if (!ring.mesh.visible) continue;
-      ring.age += realDelta;
-      const t = ring.age / ring.life;
-      ring.mesh.visible = t < 1;
-      ring.mesh.scale.setScalar(ring.size * (0.15 + 0.85 * (1 - (1 - Math.min(1, t)) ** 3)));
-      ring.mesh.material.opacity = Math.max(0, 1 - t) * 0.8;
-      if (ring.billboard) ring.mesh.quaternion.copy(camera.quaternion);
-    }
+    this.stars.update(realDelta);
+    this.sparks.update(delta);
+    this.rings.update(realDelta, camera);
     this.updatePetals(delta, focus, floorY, time);
   }
 
   private updatePetals(delta: number, focus: THREE.Vector3, floorY: number, time: number): void {
-    this.petals.forEach((petal, i) => {
+    this.petals.slice(0, this.petalMesh.count).forEach((petal, i) => {
       const { p } = petal;
       const settled = p.y <= 0.012;
       if (settled) {
@@ -252,16 +243,15 @@ export class VfxManager {
   }
 
   dispose(): void {
-    this.scene.remove(this.glow.points, this.smoke.points, this.debris.mesh, this.petalMesh, ...this.rings.map((r) => r.mesh));
+    this.scene.remove(this.glow.points, this.smoke.points, this.debris.mesh, this.petalMesh, this.stars.points, this.sparks.mesh, this.rings.group);
     this.glow.dispose();
     this.smoke.dispose();
     this.debris.dispose();
     this.petalMesh.geometry.dispose();
     (this.petalMesh.material as THREE.MeshStandardMaterial).map?.dispose();
     (this.petalMesh.material as THREE.Material).dispose();
-    for (const ring of this.rings) {
-      ring.mesh.geometry.dispose();
-      ring.mesh.material.dispose();
-    }
+    this.stars.dispose();
+    this.sparks.dispose();
+    this.rings.dispose();
   }
 }

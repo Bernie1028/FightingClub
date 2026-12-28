@@ -138,33 +138,55 @@ button {
     flex-shrink: 0;
     border: 2px solid;
     background-color: #ccc;
+    clip-path: polygon(0 0, 100% 0, 100% 78%, 78% 100%, 0 100%);
   }
+  .hud-timer {
+    display: grid;
+    place-items: center;
+    width: 5.5rem;
+    height: 3.9rem;
+    margin-top: -0.35rem;
+    background: linear-gradient(rgb(168 200 240 / 0.2), rgb(10 16 28 / 0.55));
+    backdrop-filter: blur(8px);
+    clip-path: polygon(0 0, 100% 0, 84% 100%, 16% 100%);
+  }
+  /* Glass tube: blurred backdrop, slanted ends, bright upper lip. */
   .health {
     position: relative;
-    height: 1.5rem;
+    height: 1.6rem;
     overflow: hidden;
-    background: rgb(8 12 20 / 0.8);
-    border: 1px solid rgb(243 236 224 / 0.55);
-    transform: skewX(-18deg);
+    background: linear-gradient(rgb(168 200 240 / 0.2), rgb(8 12 20 / 0.62) 45%);
+    backdrop-filter: blur(8px);
+    border: 1px solid rgb(226 238 255 / 0.5);
+    border-bottom-color: rgb(226 238 255 / 0.18);
+    box-shadow: 0 6px 18px rgb(0 0 0 / 0.35);
+    transform: skewX(-24deg);
   }
   .health-right {
-    transform: skewX(18deg);
+    transform: skewX(24deg);
   }
   .health-fill,
-  .health-trail {
+  .health-trail,
+  .health-hit {
     position: absolute;
-    inset: 0;
+    inset: 2px;
   }
   .health-fill {
-    background: linear-gradient(#e2f0ff, #7db4ec 55%, #4a80c0);
-    transition: transform 90ms linear;
+    background: linear-gradient(#f2f8ff, #9cc8f6 34%, #5a94d8 60%, #3b6bb0);
+    transition: transform 70ms linear;
   }
   .health-low {
-    background: linear-gradient(#ffd9a8, #ffa033 55%, #c26a18);
+    background: linear-gradient(#ffe6bd, #ffb24a 34%, #ee7f22 60%, #b4530f);
   }
+  /* Lost health stays visible for a beat, then drains. */
   .health-trail {
-    background: #d9402a;
-    transition: transform 450ms ease-in 550ms;
+    background: linear-gradient(#ffb09a, #e2452c 45%, #a3210f);
+    transition: transform 520ms cubic-bezier(0.5, 0, 0.7, 1) 480ms;
+  }
+  .health-hit {
+    background: #fff;
+    opacity: 0;
+    animation: health-hit 200ms ease-out;
   }
   .round-pip {
     width: 0.75rem;
@@ -177,32 +199,59 @@ button {
     background: var(--color-lantern);
   }
 
+  /* Slanted glass slab that slams in, holds, then slides away. */
   .callout {
-    padding: 0.1rem 0.9rem;
+    --tone: var(--color-paper);
+    padding: 0.15rem 1.6rem 0.2rem 1.1rem;
     font-family: var(--font-serif);
-    font-size: 1.7rem;
+    font-size: 1.8rem;
     font-weight: 700;
-    letter-spacing: 0.04em;
+    letter-spacing: 0.05em;
     white-space: nowrap;
-    background: linear-gradient(90deg, transparent, rgb(10 16 28 / 0.75) 15% 85%, transparent);
-    animation: slam 220ms cubic-bezier(0.2, 1.4, 0.4, 1);
+    color: var(--tone);
+    background: linear-gradient(90deg, color-mix(in srgb, var(--tone) 34%, rgb(10 16 28 / 0.72)), rgb(10 16 28 / 0.55) 70%, transparent);
+    backdrop-filter: blur(6px);
+    border-left: 5px solid var(--tone);
+    transform: skewX(-14deg);
+    animation:
+      callout-in 240ms cubic-bezier(0.2, 1.4, 0.4, 1),
+      callout-out 220ms ease-in 880ms forwards;
+  }
+  .callout > span {
+    display: block;
+    text-shadow: 0 2px 6px rgb(0 0 0 / 0.7);
+    transform: skewX(14deg);
+  }
+  .callout-right {
+    --from: 1;
+    padding: 0.15rem 1.1rem 0.2rem 1.6rem;
+    background: linear-gradient(-90deg, color-mix(in srgb, var(--tone) 34%, rgb(10 16 28 / 0.72)), rgb(10 16 28 / 0.55) 70%, transparent);
+    border-left: 0;
+    border-right: 5px solid var(--tone);
   }
   .callout-counter {
-    color: #ffd84a;
+    --tone: #ffd84a;
   }
   .callout-hiCounter {
-    color: #ff4f6a;
-    font-size: 2.4rem;
+    --tone: #ff4f6a;
+    font-size: 2.6rem;
   }
   .callout-hold {
-    color: #7ff0ff;
+    --tone: #7ff0ff;
   }
   .callout-break,
   .callout-danger {
-    color: #ff8a5c;
+    --tone: #ff8a5c;
+  }
+  .callout-break,
+  .callout-drop {
+    font-size: 2.4rem;
+  }
+  .callout-drop {
+    --tone: #ffc45c;
   }
   .callout-stun {
-    color: #d3a8ff;
+    --tone: #d3a8ff;
   }
 
   .combo-count {
@@ -251,8 +300,29 @@ button {
   }
 }
 
+@keyframes health-hit {
+  from {
+    opacity: 0.85;
+  }
+}
+
+@keyframes callout-in {
+  from {
+    opacity: 0;
+    transform: translateX(calc(var(--from, -1) * 5rem)) skewX(-14deg) scale(1.5);
+  }
+}
+
+@keyframes callout-out {
+  to {
+    opacity: 0;
+    transform: translateX(calc(var(--from, -1) * 2rem)) skewX(-14deg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   .callout,
+  .health-hit,
   .combo-count,
   .announce {
     animation: none;

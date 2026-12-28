@@ -3,12 +3,18 @@ import * as THREE from 'three';
 import type { Reflector } from 'three/addons/objects/Reflector.js';
 import { createStageState, sideKind, tierOf } from '../engine/stagePhysics';
 import type { SideId, StageJson, StageState } from '../engine/types';
+import { CANDLE_COLOR, LANTERN_COLOR, UNREFLECTED_LAYER } from './lightPalette';
+import { type Quality, QUALITY_PROFILES } from './quality';
 import { createBackdrop, type Backdrop } from './stage/backdrop';
-import { createStageMaterials, type StageMaterials } from './stage/materials';
+import { createGlow, type GlowField } from './stage/atmosphere';
+import { createStageMaterials, type StageMaterials, texturesOf } from './stage/materials';
 import { box, curvedRoof, merged, mesh, paperLantern, railingBay, stoneLantern } from './stage/props';
 import { createWetFloor } from './stage/wetFloor';
 
 const BAY = 2;
+/** How far the boards reach past the fighting area in total. */
+const DECK_OVERHANG = 0.5;
+const WET_CLEARCOAT = 0.85;
 const SIDES: readonly SideId[] = ['left', 'right', 'front', 'back'];
 const SIDE_YAW: Readonly<Record<SideId, number>> = { front: 0, right: Math.PI / 2, back: Math.PI, left: -Math.PI / 2 };
 
@@ -30,11 +36,12 @@ export class StageBuilder {
   private readonly corridor = new THREE.Group();
   private readonly lowerSides = new Map<SideId, THREE.Group>();
   private readonly swaying: { object: THREE.Object3D; phase: number }[] = [];
-  private readonly lights: { light: THREE.PointLight; base: number; phase: number }[] = [];
+  private readonly lights: { light: THREE.PointLight; base: number; phase: number; home: THREE.Vector3 }[] = [];
+  private readonly glows: GlowField[] = [];
   private readonly wetFloor: Reflector;
 
   constructor(private readonly data: StageJson) {
-    this.materials = createStageMaterials(data.lighting.lanternAccentColor);
+    this.materials = createStageMaterials();
     this.upperY = tierOf(data, 'TIER_UPPER').elevationMeters;
     this.backdrop = createBackdrop(this.materials);
     this.upper.position.y = this.upperY;
@@ -47,13 +54,19 @@ export class StageBuilder {
     this.buildCourtyard();
     this.buildStoneLanterns();
     const { width, depth } = tierOf(data, 'TIER_UPPER').dimensionsMeters;
-    this.wetFloor = createWetFloor(width, depth, 1024);
+    this.wetFloor = createWetFloor(width, depth, QUALITY_PROFILES.high.reflectionSize, this.materials.deck.clearcoatMap!, new THREE.Vector2(width + DECK_OVERHANG, depth + DECK_OVERHANG));
     this.wetFloor.position.y = 0.006;
     this.upper.add(this.wetFloor);
   }
 
-  setReflections(enabled: boolean): void {
-    this.wetFloor.visible = enabled;
+  setQuality(quality: Quality): void {
+    const { reflectionSize, layeredMaterials, mistCards } = QUALITY_PROFILES[quality];
+    this.wetFloor.visible = reflectionSize > 0;
+    if (reflectionSize > 0) this.wetFloor.getRenderTarget().setSize(reflectionSize, reflectionSize);
+    const { deck } = this.materials;
+    deck.clearcoat = layeredMaterials ? WET_CLEARCOAT : 0;
+    deck.needsUpdate = true;
+    this.backdrop.mist.setCards(mistCards);
   }
 
   private buildGround(): void {
@@ -64,7 +77,7 @@ export class StageBuilder {
 
   private buildDeck(): void {
     const { width, depth } = tierOf(this.data, 'TIER_UPPER').dimensionsMeters;
-    const deck = mesh(new THREE.BoxGeometry(width + 0.5, 0.22, depth + 0.5), this.materials.deck);
+    const deck = mesh(new THREE.BoxGeometry(width + DECK_OVERHANG, 0.22, depth + DECK_OVERHANG), this.materials.deck);
     deck.position.y = -0.11;
     const edge = merged(
       [
@@ -106,10 +119,6 @@ export class StageBuilder {
     const floor = mesh(new THREE.BoxGeometry(3.4, 0.22, depth + 5), this.materials.deck);
     floor.position.set(x0 - 1.95, -0.1, 0);
     const wall = mesh(new THREE.PlaneGeometry(depth + 5, 3.2), this.materials.litLattice);
-    const wallMap = this.materials.litLattice;
-    for (const t of [wallMap.map, wallMap.emissiveMap]) {
-      if (t) t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    }
     const uv = wall.geometry.getAttribute('uv') as THREE.BufferAttribute;
     for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 6);
     wall.rotation.y = Math.PI / 2;
@@ -137,8 +146,9 @@ export class StageBuilder {
     roof.position.set(x0 - 1.9, 3.5, 0);
     this.corridor.add(floor, wall, merged(wood, this.materials.wood), brass, roof);
     for (let i = 0; i < 4; i++) this.hangLantern(this.corridor, x0 + 0.35, 3.35, -4.5 + i * 3, 0.35);
-    this.addLight(this.corridor, x0 + 0.6, 2.4, -3.2, 13);
-    this.addLight(this.corridor, x0 + 0.6, 2.4, 3.2, 13);
+    this.addGlow(this.corridor, Array.from({ length: 4 }, (_, i) => new THREE.Vector3(x0 + 0.35, 2.73, -4.5 + i * 3)), LANTERN_COLOR, 2.6);
+    this.addLight(this.corridor, x0 + 0.75, 2.3, -3.2, 17);
+    this.addLight(this.corridor, x0 + 0.75, 2.3, 3.2, 17);
     this.upper.add(this.corridor);
   }
 
@@ -151,10 +161,16 @@ export class StageBuilder {
   }
 
   private addLight(parent: THREE.Object3D, x: number, y: number, z: number, intensity: number): void {
-    const light = new THREE.PointLight(this.data.lighting.lanternAccentColor, intensity, 8, 1.8);
+    const light = new THREE.PointLight(LANTERN_COLOR, intensity, 9, 1.8);
     light.position.set(x, y, z);
     parent.add(light);
-    this.lights.push({ light, base: intensity, phase: x + z });
+    this.lights.push({ light, base: intensity, phase: x + z, home: light.position.clone() });
+  }
+
+  private addGlow(parent: THREE.Object3D, places: THREE.Vector3[], color: string, size: number): void {
+    const glow = createGlow(places, color, size, 0.34);
+    this.glows.push(glow);
+    parent.add(glow.points);
   }
 
   private buildUnderDeck(): void {
@@ -175,6 +191,7 @@ export class StageBuilder {
     for (const [x, z] of [[width / 2 + 0.35, -3], [width / 2 + 0.35, 3], [-3, depth / 2 + 0.35], [3, depth / 2 + 0.35]] as const) {
       this.hangLantern(group, x, this.upperY - 0.45, z, 0.4, 1.1);
     }
+    group.traverse((node) => node.layers.set(UNREFLECTED_LAYER));
     this.group.add(group);
   }
 
@@ -193,7 +210,6 @@ export class StageBuilder {
       panel.position.set(0, 1.4, offset);
       const uv = panel.geometry.getAttribute('uv') as THREE.BufferAttribute;
       for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * 8);
-      if (this.materials.lattice.map) this.materials.lattice.map.wrapS = THREE.RepeatWrapping;
       const posts = Math.round(length / 2.6);
       const wood = Array.from({ length: posts + 1 }, (_, i) => box(0.24, 2.6, 0.3, -length / 2 + (length * i) / posts, 1.3, offset));
       wood.push(box(length + 0.8, 0.2, 0.36, 0, 2.35, offset));
@@ -201,6 +217,8 @@ export class StageBuilder {
       roof.position.set(0, 2.5, offset);
       holder.add(base, panel, merged(wood, this.materials.wood), roof);
       for (const s of [-0.3, 0.3]) this.hangLantern(holder, s * length, 2.45, offset - 0.65, 0.18, 0.95);
+      this.addGlow(holder, [-0.3, 0.3].map((s) => new THREE.Vector3(s * length, 2.02, offset - 0.65)), LANTERN_COLOR, 2.4);
+      holder.traverse((node) => node.layers.set(UNREFLECTED_LAYER));
       this.lowerSides.set(side, holder);
       this.lower.add(holder);
     }
@@ -214,6 +232,7 @@ export class StageBuilder {
       const parent = tierId === 'TIER_UPPER' ? this.upper : this.lower;
       for (const spot of state.lanterns) {
         const lantern = stoneLantern(this.materials);
+        this.addGlow(lantern, [new THREE.Vector3(0, 1.29, 0)], CANDLE_COLOR, 2.3);
         lantern.position.set(spot.x - state.centerX, 0, spot.z - state.centerZ);
         parent.add(lantern);
         this.lanterns.set(spot.id, lantern);
@@ -249,13 +268,18 @@ export class StageBuilder {
   }
 
   update(time: number, camera: THREE.Vector3, stage: StageState): void {
-    this.backdrop.update(time);
+    this.backdrop.update(time, stage.tierId === 'TIER_LOWER');
+    (this.wetFloor.material as THREE.ShaderMaterial).uniforms.time!.value = time;
     for (const { object, phase } of this.swaying) {
       object.rotation.z = Math.sin(time * 1.1 + phase) * 0.05;
       object.rotation.x = Math.sin(time * 0.8 + phase * 2) * 0.03;
     }
-    for (const { light, base, phase } of this.lights) {
-      light.intensity = base * (0.92 + 0.08 * Math.sin(time * 7 + phase) * Math.sin(time * 3.1 + phase));
+    for (const { light, base, phase, home } of this.lights) {
+      // Slow breathing with a quick candle flutter on top; the flame sways with its lantern.
+      const breath = Math.sin(time * 1.3 + phase) * 0.09;
+      const flutter = Math.sin(time * 7 + phase) * Math.sin(time * 3.1 + phase * 2) * 0.09;
+      light.intensity = base * (1 + breath + flutter);
+      light.position.set(home.x + Math.sin(time * 0.8 + phase) * 0.05, home.y + Math.sin(time * 1.9 + phase) * 0.03, home.z + Math.sin(time * 1.1 + phase) * 0.07);
     }
     this.hideOccluders(camera, stage);
   }
@@ -290,8 +314,10 @@ export class StageBuilder {
     this.group.traverse((node) => {
       if (node instanceof THREE.Mesh) node.geometry.dispose();
     });
+    this.backdrop.dispose();
+    for (const glow of this.glows) glow.dispose();
     for (const material of Object.values(this.materials)) {
-      material.map?.dispose();
+      for (const texture of texturesOf(material)) texture.dispose();
       material.dispose();
     }
     this.wetFloor.dispose();

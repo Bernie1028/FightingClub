@@ -1,7 +1,7 @@
 import { create } from 'zustand';
 import type { Difficulty, DummyBehavior } from '../engine/aiController';
 import type { InputDevice } from '../input/InputManager';
-import type { Quality } from '../rendering/SceneManager';
+import { isQuality, type Quality } from '../rendering/quality';
 
 export type Screen = 'title' | 'select' | 'fight' | 'result';
 export type GameMode = 'cpu' | 'versus' | 'practice';
@@ -36,7 +36,7 @@ export function parseSettings(raw: string | null): Settings {
       musicOn: typeof data.musicOn === 'boolean' ? data.musicOn : DEFAULT_SETTINGS.musicOn,
       musicVolume: volume(data.musicVolume, DEFAULT_SETTINGS.musicVolume),
       sfxVolume: volume(data.sfxVolume, DEFAULT_SETTINGS.sfxVolume),
-      quality: data.quality === 'low' ? 'low' : 'high',
+      quality: isQuality(data.quality) ? data.quality : DEFAULT_SETTINGS.quality,
     };
   } catch {
     return DEFAULT_SETTINGS;

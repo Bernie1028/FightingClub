@@ -51,7 +51,8 @@ export class GameLoop {
     this.last = performance.now();
     const frame = (now: number): void => {
       this.handle = requestAnimationFrame(frame);
-      const delta = Math.min(0.25, (now - this.last) / 1000);
+      // The first frame after start() can carry a timestamp from before it.
+      const delta = Math.min(0.25, Math.max(0, now - this.last) / 1000);
       this.last = now;
       let alpha = 1;
       if (!this.paused) {

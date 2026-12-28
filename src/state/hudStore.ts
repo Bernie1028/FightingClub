@@ -2,7 +2,7 @@
 import { create } from 'zustand';
 import type { ActionId, PlayerIndex } from '../engine/types';
 
-export type CalloutTone = 'counter' | 'hiCounter' | 'hold' | 'break' | 'stun' | 'danger' | 'throw';
+export type CalloutTone = 'counter' | 'hiCounter' | 'hold' | 'break' | 'stun' | 'danger' | 'drop' | 'throw';
 
 export interface Callout {
   id: number;

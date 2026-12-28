@@ -1,37 +1,52 @@
 /** Head, face and hair cap geometry. Origin = head bone (base of the skull). */
 import * as THREE from 'three';
 import { paint } from '../textures';
-import { strand } from './loft';
-import type { Appearance, FaceStyle } from './outfits';
+import type { FaceStyle } from './outfits';
 
-const CENTER_Y = 0.088;
+export const HEAD_CENTER_Y = 0.088;
 const RADII = { x: 0.073, y: 0.104, z: 0.088 };
 
-function headSurface(direction: THREE.Vector3, inflate = 1): THREE.Vector3 {
+export function headSurface(direction: THREE.Vector3): THREE.Vector3 {
   const { x, y, z } = direction;
   const below = Math.max(0, -y);
-  const jaw = 1 - 0.42 * below ** 1.6;
+  const jaw = 1 - 0.46 * below ** 1.7;
   const isFront = z > 0;
   // Flatter face, fuller back of the skull, chin pulled slightly forward.
   const depth = isFront ? 0.92 - 0.08 * below : 1.04 - 0.35 * below ** 2;
   const out = new THREE.Vector3(x * RADII.x * jaw, y * RADII.y, z * RADII.z * depth);
   if (isFront) out.z += 0.012 * below ** 2;
-  return out.multiplyScalar(inflate).add(new THREE.Vector3(0, CENTER_Y, 0));
+  return out.add(new THREE.Vector3(0, HEAD_CENTER_Y, 0));
 }
 
+/** Facial relief as soft blobs: [x, y, width, height, push forward]; mirrored in x. */
+const RELIEF: readonly (readonly [number, number, number, number, number])[] = [
+  [0, -0.27, 0.075, 0.1, 0.0105], // nose tip
+  [0, -0.1, 0.07, 0.17, 0.0062], // bridge
+  [0.085, -0.31, 0.045, 0.05, 0.003], // nostril wings
+  [0.38, -0.05, 0.2, 0.11, -0.0036], // eye sockets
+  [0.37, -0.05, 0.14, 0.08, 0.0022], // eyeballs
+  [0.36, 0.17, 0.26, 0.08, 0.0014], // brow ridge
+  [0.52, -0.26, 0.2, 0.15, 0.0026], // cheekbones
+  [0, -0.48, 0.21, 0.036, 0.0032], // upper lip
+  [0, -0.527, 0.26, 0.013, -0.0016], // mouth line
+  [0, -0.575, 0.18, 0.04, 0.0036], // lower lip
+  [0, -0.655, 0.15, 0.036, -0.0018], // below the lip
+  [0, -0.8, 0.2, 0.13, 0.0034], // chin
+];
+
 export function headGeometry(): THREE.BufferGeometry {
-  const geometry = new THREE.SphereGeometry(1, 64, 48);
+  const geometry = new THREE.SphereGeometry(1, 128, 96);
   const position = geometry.getAttribute('position') as THREE.BufferAttribute;
   const p = new THREE.Vector3();
   for (let i = 0; i < position.count; i++) {
     p.fromBufferAttribute(position, i);
     const s = headSurface(p);
-    // Nose bridge and tip; shallow eye sockets.
-    const nose = Math.exp(-((p.x / 0.11) ** 2)) * Math.exp(-(((p.y + 0.24) / 0.17) ** 2));
-    const bridge = Math.exp(-((p.x / 0.1) ** 2)) * Math.exp(-(((p.y + 0.02) / 0.2) ** 2));
-    const socket = Math.exp(-(((Math.abs(p.x) - 0.4) / 0.2) ** 2)) * Math.exp(-(((p.y + 0.02) / 0.13) ** 2));
-    const lips = Math.exp(-((p.x / 0.2) ** 2)) * Math.exp(-(((p.y + 0.53) / 0.08) ** 2));
-    if (p.z > 0) s.z += nose * 0.015 + bridge * 0.005 - socket * 0.005 + lips * 0.004;
+    if (p.z > 0) {
+      for (const [x, y, w, h, push] of RELIEF) {
+        const q = ((Math.abs(p.x) - x) / w) ** 2 + ((p.y - y) / h) ** 2;
+        if (q < 9) s.z += push * Math.exp(-q);
+      }
+    }
     position.setXYZ(i, s.x, s.y, s.z);
   }
   geometry.computeVertexNormals();
@@ -48,7 +63,7 @@ function facePixel(x: number, y: number, w: number, h: number): [number, number]
 function drawEye(ctx: CanvasRenderingContext2D, x: number, y: number, side: 1 | -1, style: FaceStyle): void {
   ctx.save();
   ctx.translate(x, y);
-  ctx.scale(side, 1);
+  ctx.scale(side * 1.14, 1.14);
   ctx.rotate(-0.09);
   const eye = new Path2D();
   eye.moveTo(-52, 9);
@@ -87,6 +102,15 @@ function drawEye(ctx: CanvasRenderingContext2D, x: number, y: number, side: 1 | 
   ctx.quadraticCurveTo(-14, -38, 42, -21);
   ctx.quadraticCurveTo(58, -14, 68, -18);
   ctx.stroke();
+  for (let i = 0; i < 7; i++) {
+    const t = 0.35 + i * 0.1;
+    const [lx, ly] = [-54 + 118 * t, 10 - Math.sin(t * Math.PI * 0.86) * 38];
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(lx, ly);
+    ctx.quadraticCurveTo(lx + 6 + i * 1.5, ly - 7, lx + 13 + i * 2.5, ly - 10 - i * 0.4);
+    ctx.stroke();
+  }
   ctx.lineWidth = 2.5;
   ctx.globalAlpha = 0.6;
   ctx.beginPath();
@@ -101,11 +125,60 @@ function drawEye(ctx: CanvasRenderingContext2D, x: number, y: number, side: 1 | 
   ctx.restore();
 }
 
+/** Soft make-up style shading that keeps the features readable under flat light. */
+function paintContours(ctx: CanvasRenderingContext2D, at: (x: number, y: number) => [number, number]): void {
+  const blob = (x: number, y: number, rx: number, ry: number, color: string): void => {
+    const [cx, cy] = at(x, y);
+    ctx.save();
+    ctx.translate(cx, cy);
+    ctx.scale(1, ry / rx);
+    const g = ctx.createRadialGradient(0, 0, 0, 0, 0, rx);
+    g.addColorStop(0, color);
+    g.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = g;
+    ctx.fillRect(-rx, -rx, rx * 2, rx * 2);
+    ctx.restore();
+  };
+  for (const s of [1, -1]) {
+    blob(s * 0.66, -0.44, 95, 120, 'rgba(150,72,50,0.13)');
+    blob(s * 0.38, 0.03, 84, 44, 'rgba(120,56,56,0.17)');
+    blob(s * 0.13, -0.02, 24, 60, 'rgba(140,72,52,0.12)');
+    blob(s * 0.1, -0.35, 24, 14, 'rgba(130,56,44,0.2)');
+    blob(s * 0.5, -0.17, 70, 34, 'rgba(255,240,226,0.14)');
+  }
+  blob(0, -0.12, 13, 105, 'rgba(255,244,232,0.2)');
+  blob(0, -0.27, 17, 17, 'rgba(255,240,228,0.22)');
+  blob(0, -0.66, 60, 15, 'rgba(130,60,44,0.16)');
+  blob(0, -0.98, 260, 40, 'rgba(110,54,40,0.25)');
+}
+
+/** Roughness: wet eyes and lips on otherwise soft skin. */
+export function faceRoughness(): THREE.Texture {
+  return paint(1024, 512, (ctx, w, h) => {
+    ctx.fillStyle = 'rgb(0,255,0)';
+    ctx.fillRect(0, 0, w, h);
+    ctx.filter = 'blur(3px)';
+    for (const side of [1, -1]) {
+      const [x, y] = facePixel(side * 0.4, -0.05, w, h);
+      ctx.fillStyle = 'rgb(0,40,0)';
+      ctx.beginPath();
+      ctx.ellipse(x, y, 27, 11, 0, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    const [x, y] = facePixel(0, -0.53, w, h);
+    ctx.fillStyle = 'rgb(0,120,0)';
+    ctx.beginPath();
+    ctx.ellipse(x, y + 3, 34, 10, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }, { srgb: false });
+}
+
 export function faceTexture(style: FaceStyle): THREE.Texture {
   return paint(2048, 1024, (ctx, w, h) => {
     ctx.fillStyle = style.skin;
     ctx.fillRect(0, 0, w, h);
     const at = (x: number, y: number): [number, number] => facePixel(x, y, w, h);
+    paintContours(ctx, at);
     for (const side of [1, -1] as const) {
       const [cx, cy] = at(side * 0.55, -0.3);
       const blush = ctx.createRadialGradient(cx, cy, 4, cx, cy, 80);
@@ -134,7 +207,9 @@ export function faceTexture(style: FaceStyle): THREE.Texture {
       ctx.ellipse(nx, ny, 7, 4, 0, 0, Math.PI * 2);
       ctx.fill();
     }
-    const [mx, my] = at(0, -0.53);
+    ctx.translate(...at(0, -0.53));
+    ctx.scale(1.42, 1.2);
+    const [mx, my] = [0, 0];
     const lift = style.smile * 12;
     ctx.fillStyle = style.lips;
     ctx.beginPath();
@@ -156,53 +231,7 @@ export function faceTexture(style: FaceStyle): THREE.Texture {
   });
 }
 
-/** Skull-hugging hair, cut away around the face. */
-export function hairCapGeometry(): THREE.BufferGeometry {
-  const sphere = new THREE.SphereGeometry(1, 56, 40);
-  const position = sphere.getAttribute('position') as THREE.BufferAttribute;
-  const source = sphere.getIndex()!;
-  const p = new THREE.Vector3();
-  const isHair: boolean[] = [];
-  for (let i = 0; i < position.count; i++) {
-    p.fromBufferAttribute(position, i);
-    const hairline = 0.54 - 0.4 * Math.abs(p.x) ** 2;
-    const onFace = p.z > 0.12 && p.y < hairline;
-    const underEar = p.z > -0.35 && p.y < -0.12;
-    isHair.push(!onFace && !underEar && p.y > -0.72);
-    const s = headSurface(p, 1);
-    const lift = 1.07 + 0.05 * Math.max(0, p.y) + 0.04 * Math.max(0, -p.z);
-    position.setXYZ(i, s.x * lift, (s.y - CENTER_Y) * lift + CENTER_Y, s.z * lift);
-  }
-  const index: number[] = [];
-  for (let i = 0; i < source.count; i += 3) {
-    const tri = [source.getX(i), source.getX(i + 1), source.getX(i + 2)];
-    if (tri.every((v) => isHair[v])) index.push(...tri);
-  }
-  sphere.setIndex(index);
-  sphere.computeVertexNormals();
-  return sphere;
-}
-
 const v = (x: number, y: number, z: number): THREE.Vector3 => new THREE.Vector3(x, y, z);
-
-/** Bangs and side locks. */
-export function fringeGeometries(style: Appearance['hair']['style']): THREE.BufferGeometry[] {
-  const locks: THREE.BufferGeometry[] = [];
-  const both = (points: [number, number, number][], radius: number): void => {
-    for (const s of [1, -1]) locks.push(strand(points.map(([x, y, z]) => v(x * s, y, z)), radius));
-  };
-  if (style === 'straight') {
-    both([[0.004, 0.192, 0.045], [0.024, 0.182, 0.083], [0.046, 0.15, 0.09], [0.056, 0.105, 0.079]], 0.02);
-    both([[0.016, 0.194, 0.035], [0.046, 0.176, 0.071], [0.067, 0.13, 0.066], [0.074, 0.08, 0.054]], 0.021);
-    both([[0.03, 0.19, 0.02], [0.066, 0.16, 0.045], [0.078, 0.09, 0.042], [0.076, 0.0, 0.04], [0.068, -0.05, 0.044]], 0.019);
-    both([[0.0, 0.192, 0.05], [0.01, 0.186, 0.085], [0.017, 0.16, 0.096], [0.015, 0.13, 0.093]], 0.012);
-  } else {
-    both([[0.006, 0.194, 0.04], [0.03, 0.192, 0.082], [0.06, 0.165, 0.083], [0.076, 0.12, 0.062]], 0.023);
-    both([[0.02, 0.196, 0.03], [0.056, 0.186, 0.062], [0.08, 0.14, 0.055], [0.083, 0.08, 0.044], [0.09, 0.03, 0.042]], 0.021);
-    both([[0.03, 0.19, 0.01], [0.075, 0.15, 0.035], [0.088, 0.075, 0.028], [0.08, 0.01, 0.036], [0.093, -0.05, 0.03]], 0.018);
-  }
-  return locks;
-}
 
 export const EAR_POSITION = v(0.071, 0.078, -0.004);
 /** Where the ponytail leaves the head. */

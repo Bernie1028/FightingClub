@@ -1,24 +1,27 @@
 /** Sky, moon, clouds, mountains, pagoda and trees around the arena. */
 import * as THREE from 'three';
 import { createRng } from '../../core/rng';
+import { LANTERN_COLOR, UNREFLECTED_LAYER } from '../lightPalette';
+import { QUALITY_PROFILES } from '../quality';
 import { moonDisc, softDot } from '../textures';
 import type { StageMaterials } from './materials';
-import { mainHall, pagoda, paperLantern, sakuraTree } from './props';
+import { createGlow, createMist, type GlowField, type Mist } from './atmosphere';
+import { lanternCluster, mainHall, pagoda, sakuraTree } from './props';
 
 export const MOON_POSITION = new THREE.Vector3(-13, 31, -120);
 /** The key light comes from higher up than the visible moon, for better modelling on faces. */
 export const MOONLIGHT_DIRECTION = new THREE.Vector3(-0.55, 0.85, -0.32).normalize();
 
-function sky(): THREE.Mesh {
+function sky(time: { value: number }): THREE.Mesh {
   const material = new THREE.ShaderMaterial({
     side: THREE.BackSide,
     depthWrite: false,
     fog: false,
-    uniforms: { moonDirection: { value: MOON_POSITION.clone().normalize() } },
+    uniforms: { moonDirection: { value: MOON_POSITION.clone().normalize() }, time },
     vertexShader: `varying vec3 vDir;
       void main() { vDir = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
     fragmentShader: `
-      varying vec3 vDir; uniform vec3 moonDirection;
+      varying vec3 vDir; uniform vec3 moonDirection; uniform float time;
       float hash(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
       float noise(vec3 p) {
         vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
@@ -34,8 +37,18 @@ function sky(): THREE.Mesh {
         vec3 cell = floor(d * 190.0);
         float star = step(0.9972, hash(cell)) * smoothstep(0.05, 0.4, d.y);
         color += star * vec3(0.7, 0.8, 1.0) * hash(cell + 3.0);
-        float cloud = smoothstep(0.48, 0.82, fbm(vec3(d.x * 3.2, d.y * 8.5, d.z * 3.2) + 4.0)) * smoothstep(-0.05, 0.12, d.y);
-        color = mix(color, vec3(0.07, 0.11, 0.18) + vec3(0.34, 0.44, 0.62) * pow(moon, 7.0), cloud * 0.75);
+        if (d.y > -0.05) {
+          // Two decks drifting at different speeds; the moon lights their thin edges.
+          vec3 q = vec3(d.x * 3.2, d.y * 8.5, d.z * 3.2);
+          float high = fbm(q * 1.5 + vec3(time * 0.012, 0.0, 9.0));
+          float low = fbm(q + vec3(4.0 + time * 0.022, 4.0, 4.0));
+          float horizon = smoothstep(-0.05, 0.12, d.y);
+          float thin = smoothstep(0.5, 0.85, high) * horizon * 0.4;
+          float cloud = smoothstep(0.46, 0.8, low) * horizon;
+          float lit = smoothstep(0.86, 0.5, low);
+          color = mix(color, vec3(0.1, 0.15, 0.25) + vec3(0.42, 0.52, 0.7) * pow(moon, 9.0), thin);
+          color = mix(color, vec3(0.045, 0.075, 0.135) + vec3(0.5, 0.6, 0.8) * pow(moon, 7.0) * lit, cloud * 0.82);
+        }
         gl_FragColor = vec4(color, 1.0);
       }`,
   });
@@ -48,7 +61,7 @@ function moon(): THREE.Group {
   const group = new THREE.Group();
   const disc = new THREE.Mesh(
     new THREE.CircleGeometry(7, 64),
-    new THREE.MeshBasicMaterial({ map: moonDisc(), fog: false, transparent: true, depthWrite: false, color: new THREE.Color(0.82, 0.86, 0.95) }),
+    new THREE.MeshBasicMaterial({ map: moonDisc(), fog: false, transparent: true, depthWrite: false, color: new THREE.Color(1.55, 1.65, 1.85) }),
   );
   const halo = new THREE.Mesh(
     new THREE.PlaneGeometry(54, 54),
@@ -64,6 +77,8 @@ function moon(): THREE.Group {
 /** Ring of layered ridges. */
 function mountains(): THREE.Group {
   const group = new THREE.Group();
+  // Each ridge dissolves into valley mist at its foot, lighter with distance.
+  const haze = new THREE.Color('#33496b');
   const layers = [
     { radius: 150, base: 13, color: '#1c2c44', seed: 1 },
     { radius: 115, base: 9, color: '#142236', seed: 5 },
@@ -72,6 +87,9 @@ function mountains(): THREE.Group {
   for (const layer of layers) {
     const segments = 220;
     const position: number[] = [];
+    const color: number[] = [];
+    const top = new THREE.Color(layer.color);
+    const foot = top.clone().lerp(haze, layer.radius / 190);
     const index: number[] = [];
     for (let i = 0; i <= segments; i++) {
       const a = (i / segments) * Math.PI * 2;
@@ -80,25 +98,31 @@ function mountains(): THREE.Group {
       const y = layer.base * (1 + ridge);
       const [x, z] = [Math.cos(a) * layer.radius, Math.sin(a) * layer.radius];
       position.push(x, -8, z, x, y, z);
+      color.push(foot.r, foot.g, foot.b, top.r, top.g, top.b);
       if (i < segments) index.push(i * 2, i * 2 + 1, i * 2 + 2, i * 2 + 1, i * 2 + 3, i * 2 + 2);
     }
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', new THREE.Float32BufferAttribute(position, 3));
+    geometry.setAttribute('color', new THREE.Float32BufferAttribute(color, 3));
     geometry.setIndex(index);
-    group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ color: layer.color, fog: false, side: THREE.DoubleSide })));
+    group.add(new THREE.Mesh(geometry, new THREE.MeshBasicMaterial({ vertexColors: true, fog: false, side: THREE.DoubleSide })));
   }
   return group;
 }
 
 export interface Backdrop {
   group: THREE.Group;
-  update(time: number): void;
+  mist: Mist;
+  update(time: number, isCourtyard: boolean): void;
+  dispose(): void;
 }
 
 export function createBackdrop(materials: StageMaterials): Backdrop {
   const group = new THREE.Group();
   const rng = createRng(77);
-  group.add(sky(), moon(), mountains());
+  const time = { value: 0 };
+  const glows: GlowField[] = [];
+  group.add(sky(time), moon(), mountains());
 
   const tower = pagoda(materials);
   tower.position.set(20, -5, -62);
@@ -115,12 +139,10 @@ export function createBackdrop(materials: StageMaterials): Backdrop {
     const hall = mainHall(materials, w, d);
     hall.position.set(x, 0, z);
     hall.rotation.y = yaw;
-    for (let i = 0; i < 5; i++) {
-      const lantern = paperLantern(materials, 0.3);
-      lantern.position.set(-w / 2 + (w * i) / 4, 4, d / 2 + 1.7);
-      lantern.scale.setScalar(1.5);
-      hall.add(lantern);
-    }
+    const places = Array.from({ length: 5 }, (_, i) => new THREE.Vector3(-w / 2 + (w * i) / 4, 4, d / 2 + 1.7));
+    const glow = createGlow(places.map((p) => p.clone().setY(p.y - 0.85)), LANTERN_COLOR, 4.6, 0.3);
+    glows.push(glow);
+    hall.add(lanternCluster(materials, places, 0.3, 1.5), glow.points);
     group.add(hall);
   }
 
@@ -143,23 +165,22 @@ export function createBackdrop(materials: StageMaterials): Backdrop {
     matrix.makeScale(s, s, s).setPosition(Math.cos(a) * r, 2.5 * s, Math.sin(a) * r);
     pines.setMatrixAt(i, matrix);
   }
+  pines.layers.set(UNREFLECTED_LAYER);
   group.add(pines);
 
-  const mistMaterial = new THREE.SpriteMaterial({ map: softDot(), color: '#5d7ca6', opacity: 0.085, transparent: true, depthWrite: false, fog: false });
-  const mist = Array.from({ length: 26 }, () => {
-    const sprite = new THREE.Sprite(mistMaterial);
-    const a = rng.next() * Math.PI * 2;
-    const r = rng.range(16, 55);
-    sprite.position.set(Math.cos(a) * r, rng.range(0.5, 5), Math.sin(a) * r);
-    sprite.scale.set(rng.range(16, 34), rng.range(4, 8), 1);
-    group.add(sprite);
-    return { sprite, speed: rng.range(0.15, 0.5), x: sprite.position.x };
-  });
+  const mist = createMist(QUALITY_PROFILES.high.mistCards);
+  group.add(mist.group);
 
   return {
     group,
-    update(time) {
-      for (const { sprite, speed, x } of mist) sprite.position.x = x + Math.sin(time * speed * 0.12) * 9;
+    mist,
+    update(now, isCourtyard) {
+      time.value = now;
+      mist.update(now, isCourtyard);
+    },
+    dispose() {
+      mist.dispose();
+      for (const glow of glows) glow.dispose();
     },
   };
 }

@@ -29,7 +29,7 @@ export class PointPool {
   private readonly style: THREE.BufferAttribute;
   private cursor = 0;
 
-  constructor(private readonly capacity: number, blending: THREE.Blending) {
+  constructor(private readonly capacity: number, blending: THREE.Blending, map: THREE.Texture = softDot()) {
     this.items = Array.from({ length: capacity }, () => ({
       age: 1, life: 0, size: 0, gravity: 0, drag: 0, grow: 1, opacity: 1, p: new THREE.Vector3(), v: new THREE.Vector3(),
     }));
@@ -41,7 +41,7 @@ export class PointPool {
     geometry.setAttribute('color', this.color);
     geometry.setAttribute('style', this.style);
     const material = new THREE.ShaderMaterial({
-      uniforms: { map: { value: softDot() }, scale: { value: 700 } },
+      uniforms: { map: { value: map }, scale: { value: 700 } },
       vertexShader: `attribute vec3 color; attribute vec2 style; uniform float scale; varying vec3 vColor; varying float vAlpha;
         void main() { vColor = color; vAlpha = style.y; vec4 mv = modelViewMatrix * vec4(position, 1.0);
           gl_PointSize = min(420.0, style.x * scale / max(0.1, -mv.z)); gl_Position = projectionMatrix * mv; }`,

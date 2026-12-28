@@ -1,7 +1,7 @@
 import type { Ring, WeightFn } from './loft';
 import { BODY, boneIndex, type BoneName } from './skeleton';
 
-const smoothstep = (edge0: number, edge1: number, x: number): number => {
+export const smoothstep = (edge0: number, edge1: number, x: number): number => {
   const t = Math.min(1, Math.max(0, (x - edge0) / (edge1 - edge0)));
   return t * t * (3 - 2 * t);
 };
@@ -17,9 +17,9 @@ export const TORSO: readonly Ring[] = [
   { y: 1.2, rx: 0.134, front: 0.106, back: 0.086 },
   { y: 1.255, rx: 0.145, front: 0.121, back: 0.09 },
   { y: 1.31, rx: 0.152, front: 0.106, back: 0.092 },
-  { y: 1.36, rx: 0.154, front: 0.08, back: 0.085 },
-  { y: 1.395, rx: 0.118, front: 0.062, back: 0.074 },
-  { y: 1.425, rx: 0.068, front: 0.05, back: 0.062 },
+  { y: 1.36, rx: 0.15, front: 0.082, back: 0.086 },
+  { y: 1.395, rx: 0.118, front: 0.064, back: 0.076 },
+  { y: 1.425, rx: 0.07, front: 0.051, back: 0.063 },
   { y: 1.46, rx: 0.049, front: 0.045, back: 0.052 },
   { y: 1.54, rx: 0.045, front: 0.042, back: 0.05 },
 ];
@@ -36,9 +36,9 @@ export const torsoWeights: WeightFn = (y) => {
 };
 
 /** Rings are listed by distance from the joint; limbs hang along -Y in the bind pose. */
-type LimbRing = readonly [distance: number, radius: number, depthRatio: number, shiftZ: number];
+export type LimbRing = readonly [distance: number, radius: number, depthRatio: number, shiftZ: number];
 
-const ARM: readonly LimbRing[] = [
+export const ARM: readonly LimbRing[] = [
   [-0.045, 0.012, 1, 0],
   [-0.035, 0.036, 1, 0],
   [0, 0.054, 1.02, 0],
@@ -52,7 +52,7 @@ const ARM: readonly LimbRing[] = [
   [0.52, 0.0235, 0.84, 0],
 ];
 
-const LEG: readonly LimbRing[] = [
+export const LEG: readonly LimbRing[] = [
   [-0.075, 0.02, 1, 0],
   [-0.055, 0.056, 1.05, 0],
   [0, 0.083, 1.12, -0.004],

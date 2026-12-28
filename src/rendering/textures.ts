@@ -21,112 +21,6 @@ export function paint(width: number, height: number, painter: Painter, options: 
   return texture;
 }
 
-const PLANKS = 12;
-
-function plankPainter(base: [number, number, number], bump: boolean): Painter {
-  return (ctx, w, h, rng) => {
-    const ph = h / PLANKS;
-    for (let i = 0; i < PLANKS; i++) {
-      const y = i * ph;
-      const shade = 0.78 + rng.next() * 0.4;
-      const [r, g, b] = base.map((c) => Math.round(c * shade));
-      ctx.fillStyle = bump ? `rgb(${150 + rng.next() * 30},0,0)` : `rgb(${r},${g},${b})`;
-      ctx.fillRect(0, y, w, ph);
-      for (let n = 0; n < 34; n++) {
-        ctx.strokeStyle = bump ? `rgba(0,0,0,${rng.next() * 0.18})` : `rgba(${rng.chance(0.3) ? '150,95,60' : '10,4,2'},${rng.next() * 0.22})`;
-        ctx.lineWidth = rng.range(0.5, 2);
-        const gy = y + rng.next() * ph;
-        ctx.beginPath();
-        ctx.moveTo(0, gy);
-        ctx.bezierCurveTo(w * 0.3, gy + rng.range(-5, 5), w * 0.7, gy + rng.range(-5, 5), w, gy);
-        ctx.stroke();
-      }
-      ctx.fillStyle = 'rgba(0,0,0,0.85)';
-      ctx.fillRect(0, y, w, bump ? 5 : 3);
-      const joint = rng.next() * w;
-      ctx.fillRect(joint, y, 3, ph);
-    }
-  };
-}
-
-export const woodPlanks = (repeat: [number, number]): { map: THREE.Texture; bumpMap: THREE.Texture } => ({
-  map: paint(1024, 1024, plankPainter([92, 52, 34], false), { repeat }),
-  bumpMap: paint(1024, 1024, plankPainter([92, 52, 34], true), { repeat, srgb: false }),
-});
-
-export const woodGrain = (repeat: [number, number] = [1, 1]): THREE.Texture =>
-  paint(256, 512, (ctx, w, h, rng) => {
-    ctx.fillStyle = '#5b3524';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 130; i++) {
-      ctx.strokeStyle = `rgba(${rng.chance(0.35) ? '150,92,58' : '20,8,4'},${rng.next() * 0.3})`;
-      ctx.lineWidth = rng.range(0.5, 3);
-      const x = rng.next() * w;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.bezierCurveTo(x + rng.range(-8, 8), h * 0.3, x + rng.range(-8, 8), h * 0.7, x, h);
-      ctx.stroke();
-    }
-  }, { repeat });
-
-function stonePainter(bump: boolean): Painter {
-  return (ctx, w, h, rng) => {
-    ctx.fillStyle = bump ? '#000' : '#1c2129';
-    ctx.fillRect(0, 0, w, h);
-    const rows = 6;
-    const rh = h / rows;
-    for (let r = 0; r < rows; r++) {
-      const columns = 4;
-      const cw = w / columns;
-      const shift = r % 2 ? cw / 2 : 0;
-      for (let c = -1; c <= columns; c++) {
-        const tone = rng.range(62, 96);
-        ctx.fillStyle = bump ? `rgb(${tone * 1.9},${tone * 1.9},${tone * 1.9})` : `rgb(${tone * 0.94},${tone},${tone * 1.12})`;
-        ctx.fillRect(c * cw + shift + 4, r * rh + 4, cw - 8, rh - 8);
-      }
-    }
-    for (let i = 0; i < 5200; i++) {
-      ctx.fillStyle = `rgba(${rng.chance(0.5) ? '255,255,255' : '0,0,0'},${rng.next() * 0.09})`;
-      const s = rng.range(1, 5);
-      ctx.fillRect(rng.next() * w, rng.next() * h, s, s);
-    }
-  };
-}
-
-export const stoneTiles = (repeat: [number, number]): { map: THREE.Texture; bumpMap: THREE.Texture } => ({
-  map: paint(1024, 1024, stonePainter(false), { repeat }),
-  bumpMap: paint(1024, 1024, stonePainter(true), { repeat, srgb: false }),
-});
-
-export const roughStone = (): THREE.Texture =>
-  paint(256, 256, (ctx, w, h, rng) => {
-    ctx.fillStyle = '#7d848c';
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 2600; i++) {
-      ctx.fillStyle = `rgba(${rng.chance(0.4) ? '220,228,235' : '18,26,30'},${rng.next() * 0.2})`;
-      ctx.beginPath();
-      ctx.arc(rng.next() * w, rng.next() * h, rng.range(0.5, 3.5), 0, Math.PI * 2);
-      ctx.fill();
-    }
-  });
-
-export const roofTiles = (repeat: [number, number]): THREE.Texture =>
-  paint(256, 256, (ctx, w, h) => {
-    const columns = 8;
-    const cw = w / columns;
-    for (let c = 0; c < columns; c++) {
-      const g = ctx.createLinearGradient(c * cw, 0, (c + 1) * cw, 0);
-      g.addColorStop(0, '#10161f');
-      g.addColorStop(0.45, '#56677c');
-      g.addColorStop(0.7, '#33404f');
-      g.addColorStop(1, '#0c1118');
-      ctx.fillStyle = g;
-      ctx.fillRect(c * cw, 0, cw, h);
-    }
-    ctx.fillStyle = 'rgba(0,0,0,0.4)';
-    for (let r = 0; r < 8; r++) ctx.fillRect(0, (r * h) / 8, w, 4);
-  }, { repeat });
-
 /** Shoji / lattice wall panel. `glow` paints light coming from inside. */
 export const latticeWall = (repeat: [number, number], glow: boolean): THREE.Texture =>
   paint(512, 512, (ctx, w, h) => {
@@ -194,6 +88,35 @@ export const softDot = (inner = 0): THREE.Texture =>
     ctx.fillRect(0, 0, w, w);
   });
 
+/** White-hot core with long soft spikes, for the frame of impact. */
+export const starBurst = (): THREE.Texture =>
+  paint(256, 256, (ctx, w, _h, rng) => {
+    ctx.translate(w / 2, w / 2);
+    ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 22; i++) {
+      const length = w * (i % 5 === 0 ? 0.48 : rng.range(0.16, 0.36));
+      const width = rng.range(2, 6);
+      ctx.save();
+      ctx.rotate((i / 22) * Math.PI * 2 + rng.range(-0.12, 0.12));
+      const g = ctx.createLinearGradient(0, 0, length, 0);
+      g.addColorStop(0, 'rgba(255,255,255,0.75)');
+      g.addColorStop(1, 'rgba(255,255,255,0)');
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.moveTo(0, -width);
+      ctx.lineTo(length, 0);
+      ctx.lineTo(0, width);
+      ctx.fill();
+      ctx.restore();
+    }
+    const core = ctx.createRadialGradient(0, 0, 0, 0, 0, w * 0.24);
+    core.addColorStop(0, 'rgba(255,255,255,1)');
+    core.addColorStop(0.4, 'rgba(255,255,255,0.7)');
+    core.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = core;
+    ctx.fillRect(-w / 2, -w / 2, w, w);
+  });
+
 export const petalShape = (): THREE.Texture =>
   paint(64, 64, (ctx, w) => {
     const g = ctx.createLinearGradient(0, 0, 0, w);
@@ -227,19 +150,3 @@ export const blossomCluster = (): THREE.Texture =>
       }
     }
   });
-
-export const hairStreaks = (base: string, light: string, dark: string): THREE.Texture =>
-  paint(256, 256, (ctx, w, h, rng) => {
-    ctx.fillStyle = base;
-    ctx.fillRect(0, 0, w, h);
-    for (let i = 0; i < 240; i++) {
-      ctx.strokeStyle = rng.chance(0.45) ? light : dark;
-      ctx.globalAlpha = rng.next() * 0.4;
-      ctx.lineWidth = rng.range(0.5, 3);
-      const x = rng.next() * w;
-      ctx.beginPath();
-      ctx.moveTo(x, 0);
-      ctx.bezierCurveTo(x + rng.range(-10, 10), h * 0.3, x + rng.range(-10, 10), h * 0.7, x + rng.range(-6, 6), h);
-      ctx.stroke();
-    }
-  }, { repeat: [1, 1] });

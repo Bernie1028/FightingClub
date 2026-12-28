@@ -24,7 +24,22 @@ data/*.json ─► data/loader ─► GameData ─► engine/match.stepMatch(sta
 - `game/GameSession`：持有 `GameLoop` 與目前的 `MatchState`，每個 tick 讀輸入、推進引擎、分送事件；慢動作只改時間倍率。
 - `game/StageRenderer`：持有所有 Three.js 物件；`game/HudPresenter`：把事件轉成 HUD 更新。
 - `input/InputManager`：鍵盤與手把，輸出 `RawInput` 與選單事件。選單以 DOM focus 移動。關閉選單時仍按著的手把按鈕會被忽略，放開後才重新生效。
-- `rendering/SceneManager`：依像素預算與 `ResolutionGovernor` 調整解析度，並通知粒子系統。
+- `rendering/SceneManager`：相機、燈光，以及依像素預算與 `ResolutionGovernor` 調整解析度。
+
+## 畫面
+
+渲染只讀取引擎快照與事件，不會影響幀數判定或招式數值。
+
+- **畫質**：低、中、高的所有差異集中在 `rendering/quality.ts`。
+- **後製**（`PostFx`）：場景（HDR、MSAA）→ 泛光 → 色調映射與調色 → FXAA。只有場景那張畫布使用 MSAA；每多一張，高畫質約多花 1 ms 以上。
+- **光色**：月光與燈籠的顏色在 `lightPalette.ts`，環境反射由 `environment.ts` 以相同顏色產生。`stage_data.json` 的主光顏色與燈籠顏色目前只供參考，亮度與霧色仍由它決定。
+- **材質**：`surfaceMaps.ts` 由同一份高度圖產生法線與粗糙度。露台的積水圖同時控制清漆和倒影強弱。
+- **倒影圖層**：不需要映在地板上的遠景放在 `UNREFLECTED_LAYER`。
+- **身體**（`models/bodyField` → `surfaceNets` → `bodyMesh`）：以距離場把軀幹與四肢融合成單一曲面，再蒙皮。衣服從同一曲面裁出，所以會貼合身體。肩、上臂與髖部有輔助骨骼分散彎曲與扭轉。
+- **配件**：`PartAssembler` 把手套、靴子、頭部零件依材質合併，減少繪製次數。
+- **次級物理**（`models/dynamics`）：馬尾、鬢髮、髮帶與腰帶使用 Verlet 鏈。
+- **打擊特效**（`impactFx`）：火花的軌跡由 GPU 依生成時間計算。畫面色散與震波只用於 Hi-Counter、破防與護欄破壞。
+- **運鏡**：`CameraRig` 負責跟拍，`CinematicBeat` 疊加短暫的推近與環繞。
 
 ## 每個 tick 的順序
 

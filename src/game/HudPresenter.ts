@@ -82,8 +82,8 @@ export class HudPresenter {
       case 'fight':
         return this.announce({ text: 'FIGHT!', tone: 'fight' }, 800);
       case 'hit':
-        if (event.counter === 'HI_COUNTER') this.callout(event.attacker, 'HI COUNTER', 'hiCounter');
-        else if (event.counter === 'COUNTER') this.callout(event.attacker, 'COUNTER HIT', 'counter');
+        if (event.counter === 'HI_COUNTER') this.callout(event.attacker, 'HI-COUNTER', 'hiCounter');
+        else if (event.counter === 'COUNTER') this.callout(event.attacker, 'COUNTER', 'counter');
         else if (event.stun) this.callout(event.attacker, 'CRITICAL STUN', 'stun');
         return this.updateCombo(state, event.defender);
       case 'guardBreak':
@@ -91,7 +91,7 @@ export class HudPresenter {
       case 'holdSuccess':
         return this.callout(event.fighter, 'HOLD!', 'hold');
       case 'throwStart':
-        if (event.counter === 'HI_COUNTER') this.callout(event.attacker, 'HI COUNTER THROW', 'hiCounter');
+        if (event.counter === 'HI_COUNTER') this.callout(event.attacker, 'HI-COUNTER THROW', 'hiCounter');
         else if (event.counter === 'COUNTER') this.callout(event.attacker, 'COUNTER THROW', 'counter');
         return;
       case 'throwImpact':
@@ -103,7 +103,7 @@ export class HudPresenter {
         this.callout(foe(event.defender), `LANTERN CRASH +${event.damage}`, 'danger');
         return this.updateCombo(state, event.defender);
       case 'railBreak':
-        this.callout(foe(event.defender), `DANGER ZONE +${event.damage}`, 'danger');
+        this.callout(foe(event.defender), `STAGE DROP +${event.damage}`, 'drop');
         return this.updateCombo(state, event.defender);
       case 'dropLand':
         this.callout(foe(event.defender), `FALL +${event.damage}`, 'danger');

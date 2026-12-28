@@ -145,13 +145,14 @@ export interface LockSpec {
   phase: number;
 }
 
-const RING = 8;
-const LOCK_ROWS = 16;
+const RING = 6;
+const LOCK_ROWS = 26;
 
 /** Ponytail: several tapered locks following one chain. */
 export class HairTail {
   readonly mesh: THREE.Mesh;
   private readonly position: THREE.BufferAttribute;
+  private readonly normal: THREE.BufferAttribute;
   private readonly curve: THREE.CatmullRomCurve3;
 
   constructor(
@@ -163,6 +164,7 @@ export class HairTail {
     const stride = RING + 1;
     const vertices = locks.length * (LOCK_ROWS + 1) * stride;
     this.position = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3);
+    this.normal = new THREE.BufferAttribute(new Float32Array(vertices * 3), 3);
     const uv: number[] = [];
     const index: number[] = [];
     locks.forEach((_, l) => {
@@ -172,12 +174,13 @@ export class HairTail {
           uv.push(j / RING + l * 0.17, 1 - i / LOCK_ROWS);
           if (i === LOCK_ROWS || j === RING) continue;
           const a = base + i * stride + j;
-          index.push(a, a + stride, a + 1, a + 1, a + stride, a + stride + 1);
+          index.push(a, a + 1, a + stride, a + 1, a + stride + 1, a + stride);
         }
       }
     });
     const geometry = new THREE.BufferGeometry();
     geometry.setAttribute('position', this.position);
+    geometry.setAttribute('normal', this.normal);
     geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
     geometry.setIndex(index);
     this.mesh = new THREE.Mesh(geometry, material);
@@ -185,11 +188,13 @@ export class HairTail {
     this.mesh.frustumCulled = false;
   }
 
+  private readonly point = new THREE.Vector3();
+  private readonly tangent = new THREE.Vector3();
+  private readonly u = new THREE.Vector3();
+  private readonly v = new THREE.Vector3();
+
   sync(side: THREE.Vector3): void {
-    const point = new THREE.Vector3();
-    const tangent = new THREE.Vector3();
-    const u = new THREE.Vector3();
-    const v = new THREE.Vector3();
+    const { point, tangent, u, v } = this;
     let id = 0;
     for (const lock of this.locks) {
       for (let i = 0; i <= LOCK_ROWS; i++) {
@@ -199,19 +204,24 @@ export class HairTail {
         this.curve.getTangent(along, tangent);
         u.copy(side).addScaledVector(tangent, -side.dot(tangent)).normalize();
         v.crossVectors(tangent, u);
-        const spread = 0.35 + Math.sin(Math.min(1, t * 1.5) * Math.PI * 0.5) * 0.65;
-        const wobble = Math.sin(t * 11 + lock.phase) * lock.wave * t;
-        point.addScaledVector(u, lock.offset[0] * spread + wobble).addScaledVector(v, lock.offset[1] * spread + wobble * 0.6);
-        const radius = lock.radius * Math.max(0.05, Math.sin(Math.PI * (0.22 + t * 0.78)) ** 0.75);
+        // Gathered at the tie, fullest past the middle; curls wind around the bundle.
+        const spread = 0.4 + Math.sin(Math.min(1, t * 1.4) * Math.PI * 0.5) * 0.6;
+        const curl = t * 13 + lock.phase;
+        const swirl = lock.wave * Math.min(1, t * 2);
+        point
+          .addScaledVector(u, lock.offset[0] * spread + Math.sin(curl) * swirl)
+          .addScaledVector(v, lock.offset[1] * spread + Math.cos(curl) * swirl);
+        const radius = lock.radius * Math.max(0.04, Math.sin(Math.PI * (0.24 + t * 0.76)) ** 0.75);
         for (let j = 0; j <= RING; j++) {
           const a = (j / RING) * Math.PI * 2;
-          const cu = Math.cos(a) * radius;
-          const cv = Math.sin(a) * radius * 0.75;
-          this.position.setXYZ(id++, point.x + u.x * cu + v.x * cv, point.y + u.y * cu + v.y * cv, point.z + u.z * cu + v.z * cv);
+          const [cu, cv] = [Math.cos(a), Math.sin(a)];
+          this.normal.setXYZ(id, u.x * cu + v.x * cv, u.y * cu + v.y * cv, u.z * cu + v.z * cv);
+          const [ru, rv] = [cu * radius, cv * radius * 0.75];
+          this.position.setXYZ(id++, point.x + u.x * ru + v.x * rv, point.y + u.y * ru + v.y * rv, point.z + u.z * ru + v.z * rv);
         }
       }
     }
     this.position.needsUpdate = true;
-    this.mesh.geometry.computeVertexNormals();
+    this.normal.needsUpdate = true;
   }
 }

@@ -47,6 +47,8 @@ function HealthBar({ player }: { player: PlayerIndex }) {
         >
           <div className="health-trail" style={scale} />
           <div className={`health-fill ${hp <= baseHp * LOW_HEALTH ? 'health-low' : ''}`} style={scale} />
+          {/* Remounts on every change of health, which restarts its flash. */}
+          {hp < baseHp && <div key={hp} className="health-hit" />}
         </div>
         <div className={`mt-1.5 flex items-center gap-3 ${isRight ? 'flex-row-reverse' : ''}`}>
           <span className="hud-text truncate font-serif text-lg">{GAME_DATA.characters[charId]!.name}</span>
@@ -61,7 +63,7 @@ function Timer() {
   const timer = useHudStore((s) => s.timer);
   const isLate = timer !== null && timer <= TIMER_WARNING;
   return (
-    <div className={`hud-text w-20 text-center font-serif text-5xl leading-none tabular-nums ${isLate ? 'text-lantern' : ''}`}>{timer ?? '∞'}</div>
+    <div className={`hud-timer hud-text font-serif text-5xl leading-none tabular-nums ${isLate ? 'text-lantern' : ''}`}>{timer ?? '∞'}</div>
   );
 }
 
@@ -74,7 +76,9 @@ function SideFeed({ player }: { player: PlayerIndex }) {
       {callouts
         .filter((c) => c.player === player)
         .map((c) => (
-          <div key={c.id} className={`callout callout-${c.tone}`}>{c.text}</div>
+          <div key={c.id} className={`callout callout-${c.tone} ${isRight ? 'callout-right' : ''}`}>
+            <span>{c.text}</span>
+          </div>
         ))}
       {combo && combo.hits > 1 && (
         <div className={`hud-text leading-none ${isRight ? 'text-right' : ''}`}>

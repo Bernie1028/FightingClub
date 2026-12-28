@@ -33,6 +33,8 @@ export interface FighterModel {
   getBoneWorldPosition(bone: BoneName, target: THREE.Vector3): THREE.Vector3;
   /** Brief white/colour flash, 0..1. */
   setFlash(color: THREE.ColorRepresentation, amount: number): void;
+  /** Clearcoat and sheen on or off, following the quality setting. */
+  setLayeredMaterials?(enabled: boolean): void;
   /** Teleport: forget simulated motion. */
   resetDynamics(): void;
   dispose(): void;

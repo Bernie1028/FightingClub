@@ -6,11 +6,14 @@ import { CameraRig } from '../rendering/CameraRig';
 import { DebugBoxes } from '../rendering/DebugBoxes';
 import { FighterView } from '../rendering/FighterView';
 import { loadFighterModel } from '../rendering/models/modelRegistry';
-import { SceneManager, type Quality } from '../rendering/SceneManager';
+import { type Quality, QUALITY_PROFILES } from '../rendering/quality';
+import { SceneManager } from '../rendering/SceneManager';
 import { StageBuilder } from '../rendering/StageBuilder';
 import { VfxManager } from '../rendering/VfxManager';
 
 const SHAKE = { hit: 0.16, heavy: 0.38, counter: 0.5, hiCounter: 0.85, block: 0.09, break: 0.6, slam: 0.8, rail: 1.1 } as const;
+
+const COURTYARD_EXPOSURE = 1.14;
 
 export class StageRenderer {
   readonly sceneManager: SceneManager;
@@ -21,6 +24,7 @@ export class StageRenderer {
   private views: FighterView[] = [];
   private time = 0;
   private loadToken = 0;
+  private quality: Quality = 'high';
   private readonly petalAnchor = new THREE.Vector3();
 
   constructor(container: HTMLElement, private readonly data: GameData) {
@@ -39,13 +43,15 @@ export class StageRenderer {
   async setFighters(charIds: readonly [string, string]): Promise<void> {
     if (this.views.length === 2 && this.views.every((view, i) => view.charId === charIds[i])) return this.resetRound();
     const token = ++this.loadToken;
-    const models = await Promise.all(charIds.map((id, i) => loadFighterModel(id, i === 1 && charIds[0] === charIds[1])));
+    const isMirror = charIds[0] === charIds[1];
+    const models = await Promise.all(charIds.map((id, i) => loadFighterModel(id, i === 1 && isMirror)));
     if (token !== this.loadToken) {
       for (const model of models) model.dispose();
       return;
     }
     for (const view of this.views) view.dispose();
-    this.views = models.map((model, i) => new FighterView(this.sceneManager.scene, this.data, i === 0 ? 0 : 1, charIds[i]!, model));
+    this.views = models.map((model, i) => new FighterView(this.sceneManager.scene, this.data, i === 0 ? 0 : 1, charIds[i]!, model, i === 1 && isMirror));
+    this.applyModelQuality();
     this.resetRound();
   }
 
@@ -57,7 +63,14 @@ export class StageRenderer {
 
   setQuality(quality: Quality): void {
     this.sceneManager.setQuality(quality);
-    this.stage.setReflections(quality === 'high');
+    this.stage.setQuality(quality);
+    this.vfx.setQuality(quality);
+    this.quality = quality;
+    this.applyModelQuality();
+  }
+
+  private applyModelQuality(): void {
+    for (const view of this.views) view.model.setLayeredMaterials?.(QUALITY_PROFILES[this.quality].layeredMaterials);
   }
 
   setDebugBoxes(visible: boolean): void {
@@ -70,29 +83,32 @@ export class StageRenderer {
 
   handleEvent(event: GameEvent, state: MatchState): void {
     this.vfx.handle(event, state);
-    const { sceneManager, rig } = this;
+    const { rig } = this;
     switch (event.type) {
       case 'roundIntro':
         return this.resetRound();
       case 'hit': {
-        this.views[event.defender]?.hitFlash(event.counter === 'HI_COUNTER' ? '#ff5470' : '#ffffff', event.counter === 'NORMAL' ? 0.45 : 0.9);
+        this.views[event.defender]?.hitFlash(event.counter === 'HI_COUNTER' ? '#ff5470' : '#ffffff', event.counter === 'NORMAL' ? 0.26 : 0.6);
         const power = event.counter === 'HI_COUNTER' ? SHAKE.hiCounter : event.counter === 'COUNTER' ? SHAKE.counter : event.heavy ? SHAKE.heavy : SHAKE.hit;
         rig.addShake(power);
-        if (event.counter === 'HI_COUNTER') sceneManager.flash('#ff3355', 0.9);
-        else if (event.counter === 'COUNTER') sceneManager.flash('#ffd84a', 0.5);
-        return;
+        if (event.counter !== 'HI_COUNTER') return;
+        this.bigImpact(event.pos, '#ff3355', 0.8);
+        return rig.emphasize('hiCounter');
       }
       case 'block':
         this.views[event.defender]?.hitFlash('#7fb8ff', 0.3);
         return rig.addShake(SHAKE.block);
       case 'guardBreak':
-        sceneManager.flash('#ff5a3c', 0.7);
+        this.bigImpact(event.pos, '#ff5a3c', 1);
+        rig.emphasize('guardBreak');
         return rig.addShake(SHAKE.break);
       case 'holdSuccess':
-        this.views[event.fighter]?.hitFlash('#6ff0ff', 0.7);
-        sceneManager.flash('#4fd6ff', 0.6);
+        this.views[event.fighter]?.hitFlash('#6ff0ff', 0.45);
+        rig.emphasize('hold');
         return rig.addShake(SHAKE.counter);
       case 'throwImpact':
+        rig.emphasize('throwImpact');
+        return rig.addShake(SHAKE.slam);
       case 'dropLand':
         return rig.addShake(SHAKE.slam);
       case 'wallHit':
@@ -102,14 +118,21 @@ export class StageRenderer {
         const { x, z } = SIDE_DIRECTIONS[event.side];
         const centres = this.stage.breakRailing(event.side, new THREE.Vector3(event.pos.x, event.pos.y, event.pos.z));
         this.vfx.railBreak(centres, new THREE.Vector3(x, 0.3, z));
-        sceneManager.flash('#ffffff', 0.5);
+        this.bigImpact(event.pos, '#ffffff', 1.2);
         return rig.addShake(SHAKE.rail);
       }
       case 'ko':
-        sceneManager.flash('#ffffff', 1);
+        rig.emphasize('ko');
         return rig.addShake(SHAKE.rail);
       default:
     }
+  }
+
+  /** Lens effects are kept for the three rarest hits, so they stay special. */
+  private bigImpact(at: { x: number; y: number; z: number }, color: string, power: number): void {
+    const { post } = this.sceneManager;
+    post.flash(color, 0.75 * power, power);
+    post.shockwave(new THREE.Vector3(at.x, at.y, at.z), power);
   }
 
   /** `delta` follows slow motion; `realDelta` does not. */
@@ -123,7 +146,8 @@ export class StageRenderer {
     this.stage.update(this.time, camera.position, state.stage);
     this.petalAnchor.set(state.stage.centerX, 0, state.stage.centerZ);
     this.vfx.update(delta, realDelta, this.petalAnchor, state.stage.floorY, camera, this.time);
-    this.sceneManager.render(this.rig.focus, realDelta);
+    // The courtyard is lit by fewer lanterns, so the eye adapts a little.
+    this.sceneManager.render(this.rig.focus, realDelta, state.stage.tierId === 'TIER_LOWER' ? COURTYARD_EXPOSURE : 1);
   }
 
   dispose(): void {

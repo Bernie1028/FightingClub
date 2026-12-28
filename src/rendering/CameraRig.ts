@@ -1,6 +1,7 @@
 /** Fight camera: frames both fighters, reacts to hits, and cuts in for big moments. */
 import * as THREE from 'three';
 import type { MatchState } from '../engine/types';
+import { type BeatKind, CinematicBeat } from './CinematicBeat';
 
 interface Shot {
   target: THREE.Vector3;
@@ -26,14 +27,24 @@ export class CameraRig {
   private shake = 0;
   private time = 0;
   private snap = true;
+  private readonly beat = new CinematicBeat();
+  private readonly baseFov: number;
 
-  constructor(private readonly camera: THREE.PerspectiveCamera) {}
+  constructor(private readonly camera: THREE.PerspectiveCamera) {
+    this.baseFov = camera.fov;
+  }
+
+  /** Short push-in and orbit on a decisive moment. */
+  emphasize(kind: BeatKind): void {
+    this.beat.play(kind);
+  }
 
   addShake(amount: number): void {
     this.shake = Math.min(1.2, this.shake + amount);
   }
 
   cut(): void {
+    this.beat.stop();
     this.snap = true;
   }
 
@@ -47,15 +58,23 @@ export class CameraRig {
     this.yaw += turn * k;
     this.distance += (shot.distance - this.distance) * k;
     this.height += (shot.height - this.height) * k;
-    this.position.set(
-      this.focus.x + Math.sin(this.yaw) * this.distance,
-      this.focus.y + this.height,
-      this.focus.z + Math.cos(this.yaw) * this.distance,
-    );
+    // The railing drop has its own directed shots.
+    if (state.drop) this.beat.stop();
+    const beat = this.beat.update(delta);
+    const yaw = this.yaw + beat.orbit;
+    const distance = this.distance * (1 - beat.push);
+    this.setFov(this.baseFov - beat.zoom);
+    this.position.set(this.focus.x + Math.sin(yaw) * distance, this.focus.y + this.height - beat.lower, this.focus.z + Math.cos(yaw) * distance);
     this.position.y = Math.max(this.position.y, state.stage.floorY + 0.35);
     this.camera.position.copy(this.position);
     this.camera.lookAt(this.focus);
     this.applyShake(delta);
+  }
+
+  private setFov(fov: number): void {
+    if (Math.abs(this.camera.fov - fov) < 0.01) return;
+    this.camera.fov = fov;
+    this.camera.updateProjectionMatrix();
   }
 
   private applyShake(delta: number): void {
@@ -88,7 +107,7 @@ export class CameraRig {
     const gap = a.distanceTo(b);
     // Narrow screens need more distance to keep both fighters in frame.
     const aspect = Math.max(0.6, this.camera.aspect);
-    const fit = ((gap + 1.9) / 2 / Math.tan(THREE.MathUtils.degToRad(this.camera.fov / 2)) / aspect) * 1.02;
+    const fit = ((gap + 1.9) / 2 / Math.tan(THREE.MathUtils.degToRad(this.baseFov / 2)) / aspect) * 1.02;
     const target = a.clone().add(b).multiplyScalar(0.5);
     target.y = THREE.MathUtils.lerp(target.y, state.stage.floorY + 1.05, 0.45);
     const distance = THREE.MathUtils.clamp(fit, MIN_DISTANCE, MAX_DISTANCE);

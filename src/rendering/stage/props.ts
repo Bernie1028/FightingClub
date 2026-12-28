@@ -71,24 +71,37 @@ const LANTERN_PROFILE = [
   [0.09, -0.26], [0.15, -0.22], [0.195, -0.12], [0.205, 0], [0.195, 0.12], [0.15, 0.22], [0.09, 0.26],
 ].map(([x, y]) => new THREE.Vector2(x, y));
 
-/** Hanging paper lantern; origin at the top of its cord. */
-export function paperLantern(materials: StageMaterials, cord = 0.5): THREE.Group {
-  const group = new THREE.Group();
-  const paper = mesh(new THREE.LatheGeometry(LANTERN_PROFILE, 20), materials.paper, false);
-  paper.position.y = -cord - 0.27;
-  const trim = merged(
-    [
+/** The parts of a hanging paper lantern; origin at the top of its cord. */
+function lanternParts(cord: number): { paper: THREE.BufferGeometry[]; trim: THREE.BufferGeometry[]; tassel: THREE.BufferGeometry[] } {
+  return {
+    paper: [new THREE.LatheGeometry(LANTERN_PROFILE, 20).translate(0, -cord - 0.27, 0)],
+    trim: [
       new THREE.CylinderGeometry(0.1, 0.1, 0.05, 14).translate(0, -cord, 0),
       new THREE.CylinderGeometry(0.1, 0.1, 0.05, 14).translate(0, -cord - 0.54, 0),
       new THREE.CylinderGeometry(0.008, 0.008, cord, 5).translate(0, -cord / 2, 0),
     ],
-    materials.blackTrim,
-    false,
+    tassel: [new THREE.CylinderGeometry(0.012, 0.022, 0.22, 6).translate(0, -cord - 0.68, 0)],
+  };
+}
+
+/** Many motionless lanterns in three draw calls, for the background. */
+export function lanternCluster(materials: StageMaterials, places: readonly THREE.Vector3[], cord: number, scale: number): THREE.Group {
+  const all = places.map((at) => {
+    const parts = lanternParts(cord);
+    for (const part of [...parts.paper, ...parts.trim, ...parts.tassel]) part.scale(scale, scale, scale).translate(at.x, at.y, at.z);
+    return parts;
+  });
+  return new THREE.Group().add(
+    merged(all.flatMap((p) => p.paper), materials.paper, false),
+    merged(all.flatMap((p) => p.trim), materials.blackTrim, false),
+    merged(all.flatMap((p) => p.tassel), materials.tassel, false),
   );
-  const tassel = mesh(new THREE.CylinderGeometry(0.012, 0.022, 0.22, 6), materials.tassel, false);
-  tassel.position.y = -cord - 0.68;
-  group.add(paper, trim, tassel);
-  return group;
+}
+
+/** Hanging paper lantern; origin at the top of its cord. */
+export function paperLantern(materials: StageMaterials, cord = 0.5): THREE.Group {
+  const { paper, trim, tassel } = lanternParts(cord);
+  return new THREE.Group().add(merged(paper, materials.paper, false), merged(trim, materials.blackTrim, false), merged(tassel, materials.tassel, false));
 }
 
 export interface RoofSpec {
@@ -139,7 +152,6 @@ export function curvedRoof(spec: RoofSpec, materials: StageMaterials): THREE.Mes
   geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
   geometry.setIndex(index);
   geometry.computeVertexNormals();
-  (materials.roof.map as THREE.Texture).wrapS = (materials.roof.map as THREE.Texture).wrapT = THREE.RepeatWrapping;
   return mesh(geometry, materials.roof);
 }
 
@@ -151,7 +163,7 @@ export function pagoda(materials: StageMaterials): THREE.Group {
   for (let i = 0; i < 5; i++) {
     const w = 8.4 - i * 0.95;
     const h = i === 0 ? 4 : 2.7;
-    const wall = mesh(new THREE.BoxGeometry(w, h, w), i % 2 ? materials.plaster : materials.lattice);
+    const wall = mesh(new THREE.BoxGeometry(w, h, w), i % 2 ? materials.litLattice : materials.lattice);
     wall.position.y = y + h / 2;
     group.add(wall);
     for (const s of [-1, -0.33, 0.33, 1]) {

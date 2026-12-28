@@ -6,7 +6,7 @@ import { AiController } from '../engine/aiController';
 import { createMatch, stepMatch } from '../engine/match';
 import type { GameData, GameEvent, MatchState } from '../engine/types';
 import type { InputManager } from '../input/InputManager';
-import type { Quality } from '../rendering/SceneManager';
+import type { Quality } from '../rendering/quality';
 import type { MatchSetup } from '../state/appStore';
 import { HudPresenter } from './HudPresenter';
 import { StageRenderer } from './StageRenderer';
@@ -19,7 +19,8 @@ const RESULT_DELAY_SECONDS = 2.6;
 const SLOW_MOTION = {
   counter: { scale: 0.55, seconds: 0.18 },
   hiCounter: { scale: 0.3, seconds: 0.4 },
-  hold: { scale: 0.45, seconds: 0.25 },
+  guardBreak: { scale: 0.35, seconds: 0.45 },
+  hold: { scale: 0.4, seconds: 0.4 },
   rail: { scale: 0.35, seconds: 0.5 },
   ko: { scale: 0.25, seconds: 1.1 },
 } as const;
@@ -147,6 +148,7 @@ export class GameSession {
     const pick = (): { scale: number; seconds: number } | null => {
       if (event.type === 'ko') return SLOW_MOTION.ko;
       if (event.type === 'railBreak') return SLOW_MOTION.rail;
+      if (event.type === 'guardBreak') return SLOW_MOTION.guardBreak;
       if (event.type === 'holdSuccess') return SLOW_MOTION.hold;
       if (event.type !== 'hit' && event.type !== 'throwStart') return null;
       if (event.counter === 'HI_COUNTER') return SLOW_MOTION.hiCounter;

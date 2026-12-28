@@ -28,10 +28,11 @@ export class FighterView {
     readonly index: PlayerIndex,
     readonly charId: string,
     readonly model: FighterModel,
+    isAlternate = false,
   ) {
-    this.look = appearanceFor(charId);
+    this.look = appearanceFor(charId, isAlternate);
     this.animator = new Animator(this.look.stance === 'boxer' ? STANCE_BOXER : STANCE_NINJA, this.look.stance === 'boxer');
-    this.trail = new StrikeTrail(this.look.accent);
+    this.trail = new StrikeTrail(this.look.trail);
     this.clock = index * 1.7;
     scene.add(model.object, model.worldObject, this.trail.mesh);
   }

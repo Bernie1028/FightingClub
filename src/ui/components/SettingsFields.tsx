@@ -16,7 +16,7 @@ export function SettingsFields() {
       <Volume label="音效音量" value={settings.sfxVolume} onChange={(sfxVolume) => update({ sfxVolume })} />
       <Choice
         label="畫質"
-        options={[{ id: 'high', name: '高' }, { id: 'low', name: '流暢優先' }]}
+        options={[{ id: 'high', name: '高' }, { id: 'medium', name: '中' }, { id: 'low', name: '低（流暢優先）' }]}
         value={settings.quality}
         onChange={(quality) => update({ quality })}
       />

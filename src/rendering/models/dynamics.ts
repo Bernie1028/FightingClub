@@ -33,6 +33,8 @@ function pushOut(point: THREE.Vector3, capsule: Capsule): void {
   if (distance < capsule.radius && distance > 1e-5) point.copy(nearest).addScaledVector(tmp, capsule.radius / distance);
 }
 
+const restOf = (rest: THREE.Vector3 | readonly THREE.Vector3[], link: number): THREE.Vector3 => (rest instanceof THREE.Vector3 ? rest : rest[link - 1]!);
+
 export class Chain {
   readonly points: THREE.Vector3[];
   private readonly previous: THREE.Vector3[];
@@ -50,9 +52,10 @@ export class Chain {
     this.fresh = true;
   }
 
-  update(root: THREE.Vector3, rest: THREE.Vector3, dt: number, colliders: readonly Capsule[], floorY: number): void {
+  /** `rest` is one direction for the whole chain, or one per link. */
+  update(root: THREE.Vector3, rest: THREE.Vector3 | readonly THREE.Vector3[], dt: number, colliders: readonly Capsule[], floorY: number): void {
     if (this.fresh || root.distanceTo(this.points[0]!) > TELEPORT_DISTANCE) {
-      this.points.forEach((p, i) => p.copy(root).addScaledVector(rest, i * this.link));
+      this.points.forEach((p, i) => (i === 0 ? p.copy(root) : p.copy(this.points[i - 1]!).addScaledVector(restOf(rest, i), this.link)));
       this.previous.forEach((p, i) => p.copy(this.points[i]!));
       this.fresh = false;
     }
@@ -64,7 +67,7 @@ export class Chain {
     this.points[0]!.copy(root);
   }
 
-  private step(root: THREE.Vector3, rest: THREE.Vector3, colliders: readonly Capsule[], floorY: number): void {
+  private step(root: THREE.Vector3, rest: THREE.Vector3 | readonly THREE.Vector3[], colliders: readonly Capsule[], floorY: number): void {
     const { gravity = 9, damping = 0.94, stiffness = 0.12 } = this.options;
     for (let i = 1; i < this.points.length; i++) {
       const p = this.points[i]!;
@@ -74,7 +77,7 @@ export class Chain {
       p.add(tmp);
       p.y -= gravity * STEP * STEP;
       const falloff = stiffness * (1 - i / this.points.length) ** 2;
-      if (falloff > 0) p.lerp(tmp.copy(this.points[i - 1]!).addScaledVector(rest, this.link), falloff);
+      if (falloff > 0) p.lerp(tmp.copy(this.points[i - 1]!).addScaledVector(restOf(rest, i), this.link), falloff);
     }
     this.points[0]!.copy(root);
     for (let iteration = 0; iteration < 3; iteration++) {

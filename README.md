@@ -97,7 +97,16 @@ npm run dev
 
 雙人搭檔（Tag Battle）依設計文件列為預留規格：資料已載入，但尚未提供玩法。
 
-## 換上 `.glb` 角色模型
+## 角色模型
+
+兩位角色的 `.glb` 由 Blender 腳本產生，修改與重建方式見 [`tools/blender/README.md`](tools/blender/README.md)。與設定圖的對照：
+
+| | 全身 | 臉部 |
+|---|---|---|
+| 神無月 蒼 | ![蒼 全身](docs/models/preview_ao_body.png) | ![蒼 臉部](docs/models/preview_ao_face_compare.png) |
+| 史嘉蕾・沃克 | ![史嘉蕾 全身](docs/models/preview_scarlett_body.png) | ![史嘉蕾 臉部](docs/models/preview_scarlett_face_compare.png) |
+
+### 換上其他 `.glb`
 
 1. 把檔案放進 `public/models/`，例如 `public/models/ao_kannazuki.glb`。
 2. 在 `src/rendering/models/modelRegistry.ts` 登記：
@@ -112,6 +121,7 @@ npm run dev
 
 - 原點在兩腳之間，面向 +Z。大小會自動縮放到角色設定的身高。
 - 骨架可用 Mixamo 命名（`mixamorigLeftHand` 等），程式用它定位特效。
+- 檔案內沒有動畫時，由遊戲的程序動畫驅動骨架。這時骨骼名稱不可帶前綴（`Hips`、`LeftArm`），內建的兩個模型就是這種做法。以下動畫規則只適用於自帶動畫的檔案。
 - 動畫不要包含位移（in-place）。位置由戰鬥邏輯決定。
 - 動畫名稱不分大小寫，依下列順序尋找，找不到就播放 `IDLE`：
   1. 招式 ID，例如 `AO_P`、`SC_41236T`（見 `data/moves_data.json`）。

@@ -31,3 +31,6 @@ npm-debug.log*
 # Tauri / Electron build output (future)
 src-tauri/target/
 release/
+
+# Python
+__pycache__/

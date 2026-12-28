@@ -4,13 +4,15 @@ import type { SurfaceMaps } from '../surfaceMaps';
 
 export const SKIN_ROUGHNESS = 0.5;
 
-export type ShadingKind = 'skin' | 'hair' | 'plain';
+export type ShadingKind = 'skin' | 'hair' | 'plain' | 'dyed';
 
 export interface ShadingUniforms {
   rimColor: { value: THREE.Color };
   rimStrength: { value: number };
   flashColor: { value: THREE.Color };
   flashAmount: { value: number };
+  /** Turns the hue of painted clothes for second-player colours, in radians. */
+  hueShift: { value: number };
 }
 
 export function createShadingUniforms(rim: string): ShadingUniforms {
@@ -19,6 +21,7 @@ export function createShadingUniforms(rim: string): ShadingUniforms {
     rimStrength: { value: 0.55 },
     flashColor: { value: new THREE.Color('#ffffff') },
     flashAmount: { value: 0 },
+    hueShift: { value: 0 },
   };
 }
 
@@ -27,7 +30,7 @@ const SKIN = `
   #if NUM_DIR_LIGHTS > 0
     float bleed = dot(normal, directionalLights[0].direction);
     bleed = smoothstep(-0.4, 0.05, bleed) * (1.0 - smoothstep(0.05, 0.6, bleed));
-    outgoingLight += diffuseColor.rgb * directionalLights[0].color * vec3(0.55, 0.12, 0.05) * bleed * RECIPROCAL_PI;
+    outgoingLight += diffuseColor.rgb * directionalLights[0].color * vec3(0.2, 0.045, 0.02) * bleed * RECIPROCAL_PI;
   #endif`;
 
 /** Two shifted highlights across the strands, as on real hair. */
@@ -49,25 +52,34 @@ const HAIR = `
         float second = dot(normalize(strand - normal * (0.14 - jitter)), halfway);
         float shine = pow(max(0.0, 1.0 - first * first), 60.0);
         float glow = pow(max(0.0, 1.0 - second * second), 14.0);
-        outgoingLight += directionalLights[i].color * facing * (shine * 0.05 + glow * diffuseColor.rgb * 0.34);
+        outgoingLight += directionalLights[i].color * facing * (shine * 0.03 + glow * diffuseColor.rgb * 0.34);
       }
     }
   #endif`;
+
+/** Every lock has two edges, so a full rim would outline each one. */
+const HAIR_RIM = 0.3;
 
 const RIM = `
   float rim = pow(1.0 - abs(dot(normalize(vViewPosition), normal)), 3.4);
   // Stronger on upward and outward edges, where sky light would catch.
   rim *= 0.45 + 0.75 * smoothstep(-0.3, 0.8, normal.y + abs(normal.x) * 0.4);
-  outgoingLight += rimColor * rim * rimStrength;
+  outgoingLight += rimColor * rim * rimStrength * RIM_SHARE;
   outgoingLight = mix(outgoingLight, flashColor, flashAmount);`;
+
+/** Rotation about the grey axis: whites and blacks stay as they are. */
+const DYE = `
+  vec3 grey = vec3(0.57735);
+  diffuseColor.rgb = max(vec3(0.0), diffuseColor.rgb * cos(hueShift) + cross(grey, diffuseColor.rgb) * sin(hueShift) + grey * dot(grey, diffuseColor.rgb) * (1.0 - cos(hueShift)));`;
 
 function addShading<T extends THREE.MeshStandardMaterial>(material: T, uniforms: ShadingUniforms, kind: ShadingKind): T {
   const extra = kind === 'skin' ? SKIN : kind === 'hair' ? HAIR : '';
   material.onBeforeCompile = (shader) => {
     Object.assign(shader.uniforms, uniforms);
     shader.fragmentShader = shader.fragmentShader
-      .replace('#include <common>', '#include <common>\nuniform vec3 rimColor; uniform float rimStrength; uniform vec3 flashColor; uniform float flashAmount;')
-      .replace('#include <opaque_fragment>', `${extra}${RIM}\n#include <opaque_fragment>`);
+      .replace('#include <common>', '#include <common>\nuniform vec3 rimColor; uniform float rimStrength; uniform vec3 flashColor; uniform float flashAmount; uniform float hueShift;')
+      .replace('#include <map_fragment>', `#include <map_fragment>${kind === 'dyed' ? DYE : ''}`)
+      .replace('#include <opaque_fragment>', `${extra}${RIM.replace('RIM_SHARE', kind === 'hair' ? HAIR_RIM.toFixed(2) : '1.0')}\n#include <opaque_fragment>`);
   };
   material.customProgramCacheKey = () => `character-${kind}`;
   return material;
@@ -92,8 +104,19 @@ export class MaterialKit {
   create(params: THREE.MeshPhysicalMaterialParameters, kind: ShadingKind = 'plain'): THREE.MeshPhysicalMaterial {
     const material = this.own(addShading(new THREE.MeshPhysicalMaterial(params), this.uniforms, kind));
     if (material.map) this.own(material.map);
-    if (material.clearcoat > 0 || material.sheen > 0) this.layered.push({ material, clearcoat: material.clearcoat, sheen: material.sheen });
+    this.trackLayers(material);
     return material;
+  }
+
+  /** Takes over a material from a loaded file, with its textures. */
+  adopt(material: THREE.MeshStandardMaterial, kind: ShadingKind): void {
+    this.own(addShading(material, this.uniforms, kind));
+    for (const value of Object.values(material)) if (value instanceof THREE.Texture) this.own(value);
+    if (material instanceof THREE.MeshPhysicalMaterial) this.trackLayers(material);
+  }
+
+  private trackLayers(material: THREE.MeshPhysicalMaterial): void {
+    if (material.clearcoat > 0 || material.sheen > 0) this.layered.push({ material, clearcoat: material.clearcoat, sheen: material.sheen });
   }
 
   /** Fabric or leather relief, shared by every part that asks for the same key. */

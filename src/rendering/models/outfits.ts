@@ -33,6 +33,8 @@ export interface Appearance {
   /** Fingers curled into a fist (1) or relaxed open hand (0). */
   grip: number;
   rim: string;
+  /** Degrees the clothes of a .glb model are turned round the colour wheel. */
+  hueShift?: number;
   /** Colour of the ribbon behind punches and kicks. */
   trail: string;
 }
@@ -249,6 +251,7 @@ const ALTERNATES: Readonly<Record<string, (base: Appearance) => Appearance>> = {
     sash: { color: '#e9d9c8', panel: '#c2414f', trim: '#5a1420' },
     ribbon: '#e25563',
     rim: '#ffb0b8',
+    hueShift: 145,
     trail: '#ff86b0',
   }),
   scarlett_walker: (base) => ({
@@ -257,6 +260,7 @@ const ALTERNATES: Readonly<Record<string, (base: Appearance) => Appearance>> = {
     gloves: { ...base.gloves, cuff: '#1f5fb8', cuffTrim: '#0c2850' },
     boots: { ...base.boots, trim: '#1f5fb8' },
     rim: '#8ab8ff',
+    hueShift: -143,
     trail: '#4f7bff',
   }),
 };

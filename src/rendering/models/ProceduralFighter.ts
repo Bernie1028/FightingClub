@@ -4,7 +4,8 @@ import { jerseyKnit, silkWeave } from '../surfaceMaps';
 import { paint } from '../textures';
 import { bandCut, type BodyMesh, BodyRig, createBodyMesh, garmentGeometry, type GarmentCut, pipingCut, shortsCut, skinGeometry, topCut } from './bodyMesh';
 import { MaterialKit, SKIN_ROUGHNESS } from './characterMaterials';
-import { type Capsule, Chain, HairTail, type LockSpec, Ribbon } from './dynamics';
+import { BodyColliders } from './BodyColliders';
+import { Chain, HairTail, type LockSpec, Ribbon } from './dynamics';
 import type { FighterModel, ModelFrame } from './FighterModel';
 import { buildLimbGear } from './gear';
 import { SIDE_LOCK, tailLocks } from './hair';
@@ -12,7 +13,7 @@ import { buildHead, hairMaterial } from './headAssembly';
 import { TAIL_ANCHOR } from './headParts';
 import type { Appearance } from './outfits';
 import { PartAssembler } from './PartAssembler';
-import { bindJoints, BODY, BODY_PIVOT, BONES, type BoneName, createJointSet, type JointSet, solvePose } from './skeleton';
+import { bindJoints, BODY, BODY_PIVOT, type BodyMetrics, BONES, type BoneName, createJointSet, type JointSet, metricsFor, solvePose } from './skeleton';
 
 interface TailPart {
   chain: Chain;
@@ -50,17 +51,12 @@ export class ProceduralFighter implements FighterModel {
   private readonly kit: MaterialKit;
   private readonly rig: BodyRig;
   private readonly tails: TailPart[] = [];
-  private readonly colliders: Capsule[] = [
-    { a: vec(0, 0, 0), b: vec(0, 0, 0), radius: 0.115 },
-    { a: vec(0, 0, 0), b: vec(0, 0, 0), radius: 0.115 },
-    { a: vec(0, 0, 0), b: vec(0, 0, 0), radius: 0.085 },
-    { a: vec(0, 0, 0), b: vec(0, 0, 0), radius: 0.085 },
-    { a: vec(0, 0, 0), b: vec(0, 0, 0), radius: 0.15 },
-    { a: vec(0, 0, 0), b: vec(0, 0, 0), radius: 0.095 },
-  ];
+  private readonly colliders = new BodyColliders();
+  private readonly metrics: BodyMetrics;
 
   constructor(private readonly look: Appearance) {
     this.kit = new MaterialKit(look.rim);
+    this.metrics = metricsFor(look);
     this.object.scale.setScalar(look.heightCm / 100 / BODY.referenceHeight);
     this.pivot.position.copy(BODY_PIVOT);
     this.inner.position.copy(BODY_PIVOT).negate();
@@ -222,17 +218,19 @@ export class ProceduralFighter implements FighterModel {
   private readonly tmpRest = new THREE.Vector3();
   private readonly tmpQ = new THREE.Quaternion();
 
+  private readonly boneMatrix = (bone: BoneName): THREE.Matrix4 => this.bones[bone].matrixWorld;
+
   update({ pose, deltaSeconds, floorY }: ModelFrame): void {
     this.pivot.position.copy(BODY_PIVOT).add(this.tmpA.fromArray(pose.root));
     this.pivot.quaternion.copy(this.rootQ.setFromEuler(this.euler.set(pose.rootRot[0], pose.rootRot[1], pose.rootRot[2], 'YXZ')));
-    solvePose(pose, this.look, this.joints);
+    solvePose(pose, this.metrics, this.joints);
     for (const name of BONES) {
       this.bones[name].position.copy(this.joints[name].position);
       this.bones[name].quaternion.copy(this.joints[name].quaternion);
     }
     this.rig.update(this.joints);
     this.object.updateMatrixWorld(true);
-    this.updateColliders();
+    this.colliders.update(this.boneMatrix);
     for (const tail of this.tails) {
       const bone = this.bones[tail.bone];
       bone.getWorldQuaternion(this.tmpQ);
@@ -240,27 +238,9 @@ export class ProceduralFighter implements FighterModel {
       this.tmpRest.copy(tail.rest).applyQuaternion(this.tmpQ);
       this.tmpSide.copy(tail.side).applyQuaternion(this.tmpQ);
       this.tmpBulge.set(0, 0, tail.anchor.z >= 0 ? 1 : -1).applyQuaternion(this.tmpQ);
-      tail.chain.update(anchor, this.tmpRest, deltaSeconds, tail.collides ? this.colliders : [], floorY);
+      tail.chain.update(anchor, this.tmpRest, deltaSeconds, tail.collides ? this.colliders.capsules : [], floorY);
       tail.sync(this.tmpSide, this.tmpBulge);
     }
-  }
-
-  private updateColliders(): void {
-    const at = (bone: BoneName, out: THREE.Vector3): void => void out.setFromMatrixPosition(this.bones[bone].matrixWorld);
-    const [thighL, thighR, shinL, shinR, torso, skull] = this.colliders as [Capsule, Capsule, Capsule, Capsule, Capsule, Capsule];
-    at('thighL', thighL.a);
-    at('shinL', thighL.b);
-    at('thighR', thighR.a);
-    at('shinR', thighR.b);
-    at('shinL', shinL.a);
-    at('footL', shinL.b);
-    at('shinR', shinR.a);
-    at('footR', shinR.b);
-    at('chest', torso.a);
-    at('neck', torso.b);
-    torso.radius = 0.125;
-    at('neck', skull.a);
-    skull.b.set(0, 0.09, -0.01).applyMatrix4(this.bones.head.matrixWorld);
   }
 
   getBoneWorldPosition(bone: BoneName, target: THREE.Vector3): THREE.Vector3 {

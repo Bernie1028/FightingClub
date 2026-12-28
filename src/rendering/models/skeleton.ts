@@ -46,6 +46,39 @@ export interface Proportions {
   shoulderX: number;
 }
 
+/** Joint layout the IK works with, so bodies of any build plant their feet. Paired offsets are the left side's. */
+export interface BodyMetrics {
+  hipsY: number;
+  ankleY: number;
+  upperArm: number;
+  foreArm: number;
+  thigh: number;
+  shin: number;
+  /** From the parent joint, in its frame. */
+  offsets: Readonly<Record<'spine' | 'chest' | 'neck' | 'head' | 'shoulder' | 'hipJoint', V3>>;
+}
+
+/** Metrics of the generated body. */
+export function metricsFor({ shoulderX }: Proportions): BodyMetrics {
+  const { hipsY, spineY, chestY, neckY, headY, shoulderY, hipJointX, hipJointY, ankleY, upperArm, foreArm, thigh, shin } = BODY;
+  return {
+    hipsY,
+    ankleY,
+    upperArm,
+    foreArm,
+    thigh,
+    shin,
+    offsets: {
+      spine: [0, spineY - hipsY, 0],
+      chest: [0, chestY - spineY, 0],
+      neck: [0, neckY - chestY, 0],
+      head: [0, headY - neckY, 0],
+      shoulder: [shoulderX, shoulderY - chestY, 0],
+      hipJoint: [hipJointX, hipJointY - hipsY, 0],
+    },
+  };
+}
+
 const UP = new THREE.Vector3(0, 1, 0);
 
 export interface JointPose {
@@ -92,7 +125,7 @@ const zAxis = new THREE.Vector3();
 const basis = new THREE.Matrix4();
 
 /** Orientation whose -Y runs along `direction` and whose +Z leans toward `front`. */
-function limbQuaternion(direction: THREE.Vector3, front: THREE.Vector3, out: THREE.Quaternion): void {
+export function limbQuaternion(direction: THREE.Vector3, front: THREE.Vector3, out: THREE.Quaternion): void {
   yAxis.copy(direction).multiplyScalar(-1);
   zAxis.copy(front).addScaledVector(yAxis, -front.dot(yAxis));
   if (zAxis.lengthSq() < 1e-6) zAxis.set(0, 0, 1).addScaledVector(yAxis, -yAxis.z);
@@ -143,37 +176,40 @@ const target = new THREE.Vector3();
 const offset = new THREE.Vector3();
 
 /** Fill `joints` (character space, feet at y = 0) from a pose. */
-export function solvePose(pose: Pose, p: Proportions, joints: JointSet): void {
+export function solvePose(pose: Pose, metrics: BodyMetrics, joints: JointSet): void {
+  const { offsets } = metrics;
   const { hips, spine, chest, neck, head } = joints;
-  hips.position.set(pose.hips[0], BODY.hipsY + pose.hips[1], pose.hips[2]);
+  hips.position.set(pose.hips[0], metrics.hipsY + pose.hips[1], pose.hips[2]);
   eulerQ(pose.hipsRot, hips.quaternion);
   chest.quaternion.copy(hips.quaternion).multiply(eulerQ(pose.chestRot, tmpQ));
   spine.quaternion.copy(hips.quaternion).slerp(chest.quaternion, 0.45);
-  const place = (joint: JointPose, parent: JointPose, x: number, y: number): void => {
-    joint.position.copy(offset.set(x, y, 0).applyQuaternion(parent.quaternion)).add(parent.position);
+  const place = (joint: JointPose, parent: JointPose, [x, y, z]: V3, sign = 1): void => {
+    joint.position.copy(offset.set(sign * x, y, z).applyQuaternion(parent.quaternion)).add(parent.position);
   };
-  place(spine, hips, 0, BODY.spineY - BODY.hipsY);
-  place(chest, spine, 0, BODY.chestY - BODY.spineY);
-  place(neck, chest, 0, BODY.neckY - BODY.chestY);
+  place(spine, hips, offsets.spine);
+  place(chest, spine, offsets.chest);
+  place(neck, chest, offsets.neck);
   head.quaternion.copy(chest.quaternion).multiply(eulerQ(pose.headRot, tmpQ));
   neck.quaternion.copy(chest.quaternion).slerp(head.quaternion, 0.5);
-  place(head, neck, 0, BODY.headY - BODY.neckY);
+  place(head, neck, offsets.head);
 
   for (const [side, sign] of [['L', 1], ['R', -1]] as const) {
     const shoulder = joints[`upperArm${side}`];
     const hand = joints[`hand${side}`];
-    place(shoulder, chest, sign * p.shoulderX, BODY.shoulderY - BODY.chestY);
+    place(shoulder, chest, offsets.shoulder, sign);
     target.fromArray(pose[`hand${side}`]);
-    solveLimb(shoulder, joints[`foreArm${side}`], hand, target, pose[`elbow${side}`], [BODY.upperArm, BODY.foreArm], -1);
+    solveLimb(shoulder, joints[`foreArm${side}`], hand, target, pose[`elbow${side}`], [metrics.upperArm, metrics.foreArm], -1);
     hand.quaternion.copy(joints[`foreArm${side}`].quaternion);
 
     const thigh = joints[`thigh${side}`];
     const foot = joints[`foot${side}`];
-    place(thigh, hips, sign * BODY.hipJointX, BODY.hipJointY - BODY.hipsY);
+    place(thigh, hips, offsets.hipJoint, sign);
     target.fromArray(pose[`foot${side}`]);
-    solveLimb(thigh, joints[`shin${side}`], foot, target, pose[`knee${side}`], [BODY.thigh, BODY.shin], 1);
+    const isPlanted = target.y < 0.2;
+    target.y += metrics.ankleY - BODY.ankleY;
+    solveLimb(thigh, joints[`shin${side}`], foot, target, pose[`knee${side}`], [metrics.thigh, metrics.shin], 1);
     const rot = pose[`foot${side}Rot`];
-    if (target.y < 0.2) {
+    if (isPlanted) {
       // Planted: keep the sole flat, turned by the pose.
       eulerQ(rot, foot.quaternion);
     } else {

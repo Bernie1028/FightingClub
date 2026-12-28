@@ -35,9 +35,11 @@ data/*.json ─► data/loader ─► GameData ─► engine/match.stepMatch(sta
 - **光色**：月光與燈籠的顏色在 `lightPalette.ts`，環境反射由 `environment.ts` 以相同顏色產生。`stage_data.json` 的主光顏色與燈籠顏色目前只供參考，亮度與霧色仍由它決定。
 - **材質**：`surfaceMaps.ts` 由同一份高度圖產生法線與粗糙度。露台的積水圖同時控制清漆和倒影強弱。
 - **倒影圖層**：不需要映在地板上的遠景放在 `UNREFLECTED_LAYER`。
-- **身體**（`models/bodyField` → `surfaceNets` → `bodyMesh`）：以距離場把軀幹與四肢融合成單一曲面，再蒙皮。衣服從同一曲面裁出，所以會貼合身體。肩、上臂與髖部有輔助骨骼分散彎曲與扭轉。
+- **角色模型**（`models/modelRegistry`）：檔案自帶動畫時用 `GltfFighter` 播放；只有骨架時用 `RiggedFighter`，由程序姿勢驅動；載入失敗則改用程式生成的 `ProceduralFighter`。
+- **骨架驅動**（`models/rigBinding`）：從 `.glb` 量出骨長交給 `solvePose`，再把關節姿勢套回骨骼。上臂與大腿的扭轉由 `*Twist` 骨骼承擔。
+- **備用身體**（`models/bodyField` → `surfaceNets` → `bodyMesh`）：以距離場把軀幹與四肢融合成單一曲面，再蒙皮。衣服從同一曲面裁出，所以會貼合身體。肩、上臂與髖部有輔助骨骼分散彎曲與扭轉。
 - **配件**：`PartAssembler` 把手套、靴子、頭部零件依材質合併，減少繪製次數。
-- **次級物理**（`models/dynamics`）：馬尾、鬢髮、髮帶與腰帶使用 Verlet 鏈。
+- **次級物理**（`models/dynamics`）：馬尾、鬢髮、髮帶與腰帶使用 Verlet 鏈。`.glb` 內名稱為 `HairTail_01` 形式的骨骼由 `boneChains` 接上同一套物理。
 - **打擊特效**（`impactFx`）：火花的軌跡由 GPU 依生成時間計算。畫面色散與震波只用於 Hi-Counter、破防與護欄破壞。
 - **運鏡**：`CameraRig` 負責跟拍，`CinematicBeat` 疊加短暫的推近與環繞。
 
